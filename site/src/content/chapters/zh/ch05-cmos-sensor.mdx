@@ -1,0 +1,92 @@
+---
+slug: ch05-cmos-sensor
+chapter: 5
+kicker: 'CHAPTER 05 · CMOS PIXEL STACK & EMVA 1288 NOISE'
+title: '第 5 章：CMOS 像素堆栈与 EMVA 1288'
+lead: '一粒光子穿过快门后，还要跨越红外截止滤镜、双折射石英、偏心微透镜与拜耳滤色片，纵身跃入 3 微米厚的硅晶圆。本章剖开背照堆栈式 CMOS 像素，揭示蓝光浅吸收与红光深穿透、4T-APS+CDS 如何一刀切掉复位噪声，以及双原生 ISO 的电路奥秘。'
+toc:
+  - { id: 's-5-1', code: '5.1', label: '像素微观堆栈：微透镜内移、BSI/Stacked 与硅穿透深度' }
+  - { id: 's-5-2', code: '5.2', label: '4T-APS 精确四步时序与 CDS 去皮消噪' }
+  - { id: 's-5-3', code: '5.3', label: '双原生 ISO (DCG)、列级 ADC 与 EMVA 1288 光子转移曲线' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-5-1">
+## 5.1 像素微观堆栈：微透镜内移、BSI/Stacked 与硅穿透深度
+
+千万不要把 <Val ref="shot.sensor" /> 传感器想象成一块平滑的黑色玻璃。在微米显微镜下，每一颗 <Val ref="shot.pixelPitch_um" /> 宽的像素都是一座垂直堆叠的精密光学塔楼，光子必须闯过重重关卡：
+
+1. **<Term id="ir-cut-filter" locale="zh" /> 与 <Term id="olpf" locale="zh" />**：硅对肉眼看不见的 700–1100 nm 近红外光同样敏感，必须靠红外截止玻璃挡在门外；若像素间距较粗，还会叠加双折射石英将单点光斑拆成四点阵列，在奈奎斯特频率制造陷波以压制百叶窗上的彩色摩尔纹。
+2. **片上微透镜与 <Term id="cra" locale="zh" />**：画幅边缘的光线斜射角可达 25° 以上，若微透镜正对光电二极管，聚焦光斑会直接射歪到隔壁像素引发串色！晶圆光刻时必须把边缘微透镜**向画面中心精确内移约 600 nm**。
+3. **<Term id="cfa-bayer" locale="zh" /> 与架构革命（FSI → <Term id="bsi-cmos" locale="zh" /> → <Term id="stacked-cmos" locale="zh" />）**：早期前照式（FSI）把金属导线压在感光硅上方，斜射光子大量被金属墙撞飞；现代背照式（BSI）把硅晶圆翻转减薄到仅 **3–5 µm**，金属布线退居背面，再通过 **Cu-Cu 铜-铜直接混合键合**把高速逻辑与列级 ADC 堆叠到像素层下方，并在像元之间刻蚀 <Term id="dti" locale="zh" /> 绝缘深墙阻断串扰。
+
+更令人着迷的是**不同颜色的光子在硅里的刹车距离天差地别**：**450 nm 蓝光**刚进硅表层 **0.39 µm** 就被吸光 63%，而 **650 nm 红光**穿透深度高达 **3.58 µm**——薄硅片甚至拦不住所有红光！
+
+</section>
+
+<section id="s-5-2">
+## 5.2 4T-APS 精确四步时序与 CDS 去皮消噪
+
+光子在硅里撞出电子后，单靠一个光电二极管根本没法精准数清电子数。现代低噪 CMOS 的核心秘密是 **<Term id="four-t-aps" locale="zh" /> 架构 + <Term id="pinned-photodiode" locale="zh" />（PPD） + <Term id="cds" locale="zh" />（相关双采样）**。
+
+它的读出难题很像**“用每次重量都随机乱跳的杯子称一杯水”**：为了清零读出电容（浮置扩散节点 FD），复位晶体管每次关断瞬间，热力学涨落都会在 2 fF 的微型电容上随机冻结约 **18 个电子等效的 kTC 复位噪声**——比现代旗舰相机 1.2 e⁻ 的读出噪声大了整整 15 倍！
+
+工程师用四步“电子秤去皮法（CDS）”优雅地化解了它：**① 曝光积分**把光生电子攒在 PPD 势阱里；**② 先复位 FD 并立刻采样记录空杯基准电平 V_rst**（把这次随机冻结的 kTC 噪声原样记下来）；**③ 开启传输门 TG 把全部电子倒入 FD 再采信号电平 V_sig**（同一个 kTC 噪声依然原封不动留在上面）；**④ 两者相减 V_rst − V_sig**——神奇的是，随机的 kTC 复位噪声与每个像素固有的直流偏置瞬间**精确抵消归零**！
+
+在下方 Fig 5.1 堆叠晶圆剖面中切换 **450 nm 蓝光 / 650 nm 红光 + 边缘 CRA**，观察硅层内实时比尔-朗伯光穿透衰减与微透镜内移，并点击“关闭 CDS”亲眼目睹 18 e⁻ kTC 噪声的爆发：
+
+<Lab id="ch5.pixel-stack-cds" locale="zh" figure="fig51-cmos" isoGl={true} surfaceKind="paper" />
+
+<Deep id="deep-5-1-pixel" title="展开：CRA 微透镜内移、Green (2008) 硅吸收深度与 4T-APS + CDS 差分推导" locale="zh">
+  <p>
+    离轴主光线经折射率为 n_eff 的堆栈折射后，微透镜内移量精确遵循斯涅尔定律<Cite id="nakamura-2005" locale="zh" />；晶体硅在 300 K 下的吸收系数 α(λ) 遵循 Green (2008) 自洽光学常数表，决定单通道 <Term id="quantum-efficiency" locale="zh" /> 的红蓝穿透分化<Cite id="green-2008" locale="zh" /><Cite id="bayer-1976" locale="zh" />。4T-APS 钳位光电二极管与晶圆级 Cu-Cu 混合键合则分别由 Fossum 与 Kagawa 等人奠定工程里程碑<Cite id="fossum-1997" locale="zh" /><Cite id="fossum-hondongwa-2014" locale="zh" /><Cite id="kagawa-2016" locale="zh" />。
+  </p>
+  <Formula
+    id="ch5-cra-beer"
+    tex={String.raw`\Delta x_{\text{exact}} = H_{\text{phys}}\tan\!\left(\arcsin\!\frac{\sin\text{CRA}}{n_{\text{eff}}}\right), \qquad I(z) = I_0 e^{-\alpha(\lambda) z}, \qquad L_\alpha(\lambda) = \frac{1}{\alpha(\lambda)}`}
+    label="边缘 CRA 微透镜精确内移与硅片比尔-朗伯光吸收深度"
+  />
+  <Formula
+    id="ch5-cds"
+    tex={String.raw`\sigma_{V,kTC} = \sqrt{\frac{k_B T}{C_{\text{FD}}}}, \qquad V_{\text{CDS}} = V_{\text{rst}} - V_{\text{sig}} = \frac{N_e q}{C_{\text{FD}}} + \big(v_{\text{read},1} - v_{\text{read},2}\big)`}
+    label="FD 节点热力学 kTC 复位噪声与相关双采样精确抵消方程"
+  />
+</Deep>
+</section>
+
+<section id="s-5-3">
+## 5.3 双原生 ISO (DCG)、列级 ADC 与 EMVA 1288 光子转移曲线
+
+把光生电子变成电压时，单颗像素陷入了一对天然矛盾：电容做得大，能装下海量电子（高 <Term id="full-well-capacity" locale="zh" />，烈日高光不溢出），可每颗电子只抬升微弱的 20 µV，送去后级列放大器与 <Val ref="shot.bitDepth" /> ADC 量化时容易被电路噪声淹没；电容做得小，每颗电子就能激起 80 µV 高电压，暗部纯净如水，高光却很容易削顶。
+
+现代旗舰传感器用一颗微型电容开关完美破局——这就是摄影师津津乐道的 **<Term id="dcg" locale="zh" />（双原生 ISO）**：
+- **低 ISO（LCG 大水桶模式）**：开关闭合接入额外电容（如 8 fF），换取 50,000+ e⁻ 超大满阱与近 14 档极致动态范围；
+- **越过第二原生切换点（如 ISO 640/800，HCG 细量筒模式）**：开关断开，电容瞬间缩回 2 fF，转换增益骤增 4 倍——微弱光电子在进入后级电路前就被像素源头“无噪放大”，输入等效读出噪声瞬间**断崖式暴跌一半以上**！
+
+而在最终的 <Val ref="shot.bitDepth" /> 列并行单斜坡 ADC 数字化之后，整台相机从光子到 RAW 数字码值的全部噪声规律，都可以用 **EMVA 1288 线性模型**与双对数 <Term id="ptc" locale="zh" />（光子转移曲线）一网打尽——包括无法躲避的**光子散粒噪声（信号越亮噪点平方等比增长）**、随芯片温度每升 **7°C 就翻倍**的热暗电流，以及像素间固定差异 <Term id="dsnu-prnu" locale="zh" />。
+
+在下方实验台一键点击“ISO 100 LCG”、“ISO 800 HCG 读噪断崖”与“45°C 长曝光暗电流飙升”，同步观察左侧 WebGL2 真实散粒+读出+暗电流噪点样张与右侧双对数 SNR / 读噪阶跃曲线：
+
+<Lab id="ch5.dcg-ptc" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-5-3-emva" title="展开：双转换增益电路方程、暗电流倍增律与完整 EMVA 1288 噪声/动态范围模型" locale="zh">
+  <p>
+    双转换增益架构由 Solhusvik 等人系统阐述并在商业全画幅传感器上由 Photons to Photos 实测验证（如 Sony A7 III ISO 640、A7R V ISO 320 读噪断崖），常规单层 BSI 满阱面密度普遍落在 2500–4000 e⁻/µm²<Cite id="solhusvik-2013" locale="zh" /><Cite id="claff-p2p-2024" locale="zh" /><Cite id="sony-emva-datasheets" locale="zh" />。线性相机时间方差、量化噪声 1/12 DN²、绝对灵敏度阈值与动态范围严格遵循 EMVA 1288 国际标准与 Janesick 光子转移理论<Cite id="emva-1288-2016" locale="zh" /><Cite id="emva-1288-2021" locale="zh" /><Cite id="janesick-2007" locale="zh" />。
+  </p>
+  <Formula
+    id="ch5-dcg-dark"
+    tex={String.raw`CG = \frac{q}{C_{\text{FD}}}, \qquad \sigma_{d,\text{in}} = \frac{\sigma_{V,\text{chain}}}{CG}, \qquad \mu_I(T) = \mu_I(T_0)\cdot 2^{\frac{T - T_0}{\Delta T_{\text{double}}}}`}
+    label="电荷-电压转换增益、等效输入读出噪声与暗电流 7°C 温度倍增律"
+  />
+  <Formula
+    id="ch5-emva1288"
+    tex={String.raw`\sigma_y^2 = K^2\big(\sigma_d^2 + \eta\mu_p\big) + \frac{1}{12}, \qquad \mu_{e,\min} = \frac{1}{2} + \sqrt{\frac{1}{4} + \sigma_d^2 + \frac{1}{12 K^2}}, \qquad \text{DR}_{\text{stops}} = \log_2\!\left(\frac{\mu_{e,\text{sat}}}{\mu_{e,\min}}\right)`}
+    label="EMVA 1288 核心光子转移方差、绝对灵敏度阈值与动态范围档数"
+  />
+</Deep>
+</section>

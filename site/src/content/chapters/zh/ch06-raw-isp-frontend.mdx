@@ -1,0 +1,100 @@
+---
+slug: ch06-raw-isp-frontend
+chapter: 6
+kicker: 'CHAPTER 06 · RAW DOMAIN ISP FRONTEND'
+title: '第 6 章：RAW 域前端预处理'
+lead: '刚出炉的 RAW 文件根本不是彩色照片，而是一张夹杂着底座偏置、宇宙射线坏点、四角暗角色偏与异方差噪点的单通道灰度马赛克表。本章深入现代硬件 ISP 最前端，拆解为什么黑电平、坏点修复、网格暗角、绿平衡与 Anscombe 降噪全部必须在去马赛克之前的线性 RAW 域完成。'
+toc:
+  - { id: 's-6-1', code: '6.1', label: '为什么必须在线性 RAW 域“洗菜挑虫”？黑电平与光学黑区' }
+  - { id: 's-6-2', code: '6.2', label: '同色 3×3 坏点修复、17×13 网格渐晕与 Gr/Gb 迷宫消除' }
+  - { id: 's-6-3', code: '6.3', label: '泊松-高斯噪声与广义 Anscombe 方差稳定器' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-6-1">
+## 6.1 为什么必须在线性 RAW 域“洗菜挑虫”？黑电平与光学黑区
+
+很多人误以为 RAW 只是“没压缩的彩色照片”。真相恰恰相反：传感器吐出的 <Val ref="shot.bitDepth" /> RAW 是一张**每像素只记录一种颜色的灰度马赛克计数表**。在现代 <Term id="isp-pipeline" locale="zh" /> 里，把 RAW 预处理想象成**做菜前的洗菜挑虫与电子秤去皮**——坏点是菜叶上的沙粒，黑电平是秤盘自重，镜头暗角是锅底受热不均。你必须在把菜切碎炒匀（去马赛克与 Gamma 编码）之前处理干净，因为只有在这片未混合的 <Term id="scene-linear" locale="zh" /> 里，光子数与数值严格成正比，且每颗像素的噪声彼此独立；一旦经过去马赛克混合，一颗孤立热像素会立刻扩散成 5×5 彩色星芒，再也挑不出来！
+
+第一道工序就是反直觉的 **<Term id="blc" locale="zh" />**：你盖上镜头盖拍全黑，真实 14-bit RAW 数值往往不是 `0`，而是 **`512` 甚至 `2048`**！为什么要故意垫高这么多？因为无光时的读出噪声围绕零点**一半为正、一半为负**。如果 ADC 把零光直接压在 `0`，所有负半周噪声都会被硬生生切平归零——结果多帧平均不但永远收不回真正的黑，还会漂起一层系统性正偏差；随后白平衡把红、蓝通道乘以 1.9× 和 1.5× 增益，整片纯黑暗部立刻**泛出诡异的紫雾**！
+
+因此芯片边缘特意安排了一圈涂满不透光金属的 **<Term id="optical-black" locale="zh" />（OB）**，每帧实时测量四通道黑电平底座并扣除，同时在浮点流水线中**保留微小的负噪声尾巴绝不硬截断**。点击下方“黑电平=0 截断导致暗部偏紫”与“黑电平=512 保留完整高斯噪声”，看后台 PixelWorker 实时堆栈 100 帧暗场的惊人差异：
+
+<Lab id="ch6.black-level" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-6-1-blc" title="展开：线性 RAW 域三大数学铁律、半正态截断偏移与光学黑区归一化" locale="zh">
+  <p>
+    工业单帧与移动计算摄影 ISP 拓扑均将 BLC、DPC、LSC、GIC 与 RAW 降噪严格锁定在去马赛克之前，以保持辐射度线性性、单像素噪声空间独立性与跨通道误差隔离<Cite id="karaimer-brown-2016" locale="zh" /><Cite id="ramanath-2005" locale="zh" /><Cite id="delbracio-2021" locale="zh" />。当零均值高斯读出噪声在零点被无符号整数硬截断时，其期望立即上偏 σ/√(2π) ≈ 0.3989 σ；因此必须依据 DNG 规范按四通道光学黑区实测底座做线性归一化<Cite id="foi-2008" locale="zh" /><Cite id="adobe-dng-17" locale="zh" />。
+  </p>
+  <Formula
+    id="ch6-blc-clip"
+    tex={String.raw`\mathbb{E}\big[\max(0,\epsilon)\big] = \frac{\sigma_{\text{read}}}{\sqrt{2\pi}} \approx 0.3989\,\sigma_{\text{read}}, \qquad I_{\text{norm}}(y,x) = \frac{I_{\text{raw}}(y,x) - BL_{c(y,x)}}{WL - BL_{c(y,x)}}`}
+    label="零光负噪声截断上偏期望与 Bayer 四通道黑电平归一化方程"
+  />
+</Deep>
+</section>
+
+<section id="s-6-2">
+## 6.2 同色 3×3 坏点修复、17×13 网格渐晕与 Gr/Gb 迷宫消除
+
+去皮归零之后，线性 RAW 前端还要连过三关精密“体检”：
+
+1. **<Term id="dpc" locale="zh" />**：高空宇宙射线与硅晶格缺陷会不断制造孤立的亮热像素或死像素。在未去马赛克的 Bayer 阵列里，**绝不能拿隔壁的绿像素去审判红像素是不是坏点**（纯红布上的红像素本来就比绿像素亮得多），必须在步长为 2 的**同色 3×3 邻域**内比较极值，并沿梯度最小方向插值——既精准拔除孤立热坏点，又完好保护 1 像素宽的细电线！
+2. **<Term id="lsc-mesh" locale="zh" />**：镜头边缘不仅有自然暗角，还因斜入射 CRA 造成红、绿、蓝衰减曲线错位（中心偏绿、四角发紫的色彩阴影）。现代 ISP 用按 R/Gr/Gb/B 四通道存储的 **17×13 二维增益网格**双线性插值矫正。但物理账单无法逃避：**把四角拉亮 2.4 倍的同时，四角噪声标准差 σ 也同步放大了整整 2.4 倍！** 因此高 ISO 夜景往往会主动保留几分温和暗角，避免角落噪点爆炸。
+3. **<Term id="gic-maze" locale="zh" />**：在 RGGB 阵列中，红行里的绿像素（Gr）与蓝行里的绿像素（Gb）因电路布局与红光深串扰常出现 2%–5% 的灵敏度差。若不先用 GIC 抹平，后续方向去马赛克会把平坦灰墙误判为高频棋盘，瞬间爬满密密麻麻的**迷宫网格纹**！
+
+在下方 RAW 前端体检室里逐一开关 DPC、17×13 LSC 强度与 GIC，盯着右侧 16× 显微放大镜和 Worker 实测四角噪声 σ 的实时联动：
+
+<Lab id="ch6.raw-frontend" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-6-2-frontend" title="展开：同色 3×3 方向梯度 DPC、17×13 双线性网格 LSC 与 GIC 门控均衡方程" locale="zh">
+  <p>
+    动态坏点修复通过绝对/相对联合阈值避免误杀细线，并在四组对称同色邻域中选取梯度最小方向完成保边修补<Cite id="ramanath-2005" locale="zh" />；Adobe DNG OpcodeList2 的 GainMap 采用四通道 17×13 网格双线性插值，其增益 G 直接按线性倍率放大局部噪声标准差<Cite id="adobe-dng-17" locale="zh" /><Cite id="bayer-1976" locale="zh" />；GIC 则以高斯梯度门控仅均衡弱棋盘差异、保护真实高频纹理<Cite id="delbracio-2021" locale="zh" />。
+  </p>
+  <Formula
+    id="ch6-dpc-lsc"
+    tex={String.raw`\text{isHot} \iff (P_c - P_{\max}) > \max(\tau_{\text{abs}},\,\tau_{\text{rel}} P_{\max}), \qquad I_{\text{LSC}} = G_c(y,x)\cdot I_{\text{in}} \implies \sigma_{\text{LSC}} = G_c\cdot\sigma`}
+    label="同色 3×3 热像素极值判据与网格 LSC 增益对四角噪声的放大关系"
+  />
+  <Formula
+    id="ch6-gic"
+    tex={String.raw`\delta(y,x) = \bar{G}_{\text{opp}}(y,x) - I(y,x), \qquad I_{\text{GIC}}(y,x) = I(y,x) + \frac{1}{2}\exp\!\left(-\frac{\delta^2}{2\tau_{\text{gic}}^2}\right)\delta(y,x)`}
+    label="保护真实边缘的 Gr/Gb 绿通道门控均衡公式"
+  />
+</Deep>
+</section>
+
+<section id="s-6-3">
+## 6.3 泊松-高斯噪声与广义 Anscombe 方差稳定器
+
+RAW 前端最后一道难题最让降噪算法头疼：**真实照片的噪声根本不是处处一样大的！** 在 <Term id="poisson-gaussian" locale="zh" /> 模型下，暗部只有微弱的恒定读出噪声，而越明亮的地方，光子散粒噪声的方差就越剧烈膨胀——亮部方差轻松飙到暗部的 **10 倍以上**。
+
+如果拿一把固定力度的降噪刷子扫过全图：力度按暗部调，亮部颗粒根本抹不干净；力度按亮部调，暗部纹理全被糊成塑料油画！
+
+数学家为此献上一件优雅神兵——**<Term id="anscombe-gat" locale="zh" />**：先用一个平方根非线性映射把整幅线性 RAW 揉进变换域，奇迹瞬间发生——无论暗影还是高光，**全画面的噪声方差竟然被熨斗一般拉平成完全一致的常数 `1`！** 此时只需套用一套统一固定阈值的保边降噪器，再经无偏逆变换还原回线性 RAW，暗部细节与亮部纯净度立刻兼得！
+
+拖动下方“GAT 变换强度”滑块或切换三组预设，看着灰阶条带的噪点包络与下方方差斜坡如何被一秒熨平为水平直线：
+
+<Lab id="ch6.anscombe" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-6-3-anscombe" title="展开：Foi 泊松-高斯噪声拟合、广义 Anscombe 变换与 Mäkitalo–Foi 无偏逆变换" locale="zh">
+  <p>
+    单帧线性 RAW 的异方差观测分布由 Foi 等人系统建模为泊松散粒噪声与高斯读出噪声之和<Cite id="foi-2008" locale="zh" />；Starck 等人提出的广义 Anscombe 变换（GAT）在变换域将全阶方差稳定至近似 1，而 Mäkitalo & Foi (2013) 进一步推导出精确闭式无偏逆变换，彻底消除了低光子区因 Jensen 不等式引起的暗部偏亮误差<Cite id="starck-1998" locale="zh" /><Cite id="makitalo-foi-2013" locale="zh" />。
+  </p>
+  <Formula
+    id="ch6-pg-gat"
+    tex={String.raw`\operatorname{Var}(z) = \alpha y + \sigma^2, \qquad f_{\text{GAT}}(z) = \frac{2}{\alpha}\sqrt{\max\!\left(0,\;\alpha z + \frac{3}{8}\alpha^2 + \sigma^2\right)} \implies \operatorname{Var}\!\big(f_{\text{GAT}}(z)\big) \approx 1`}
+    label="线性 RAW 泊松-高斯异方差模型与广义 Anscombe 方差稳定变换"
+  />
+  <Formula
+    id="ch6-gat-inv"
+    tex={String.raw`\hat{y}_{\text{alg}} = \frac{\alpha}{4}\hat{t}^2 - \frac{3}{8}\alpha - \frac{\sigma^2}{\alpha}`}
+    label="高信噪比区广义 Anscombe 代数逆变换还原线性光强"
+  />
+</Deep>
+</section>

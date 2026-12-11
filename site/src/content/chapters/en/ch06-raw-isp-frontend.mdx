@@ -1,0 +1,100 @@
+---
+slug: ch06-raw-isp-frontend
+chapter: 6
+kicker: 'CHAPTER 06 · RAW DOMAIN ISP FRONTEND'
+title: 'Chapter 6: RAW Domain ISP Frontend'
+lead: 'A fresh RAW file is not a color photo—it is a single-channel monochrome mosaic carrying pedestal offsets, cosmic-ray hot pixels, corner vignetting, color shading, and heteroscedastic noise. This chapter opens the front end of a hardware ISP to explain why BLC, DPC, mesh LSC, GIC, and Anscombe stabilization must all run in linear RAW before demosaicing.'
+toc:
+  - { id: 's-6-1', code: '6.1', label: 'Why Linear RAW Comes First: Black Level & Optical Black' }
+  - { id: 's-6-2', code: '6.2', label: 'Same-Color 3×3 DPC, 17×13 Mesh LSC & Gr/Gb Maze Fix' }
+  - { id: 's-6-3', code: '6.3', label: 'Poisson-Gaussian Noise & Generalized Anscombe Transform' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-6-1">
+## 6.1 Why Linear RAW Comes First: Black Level & Optical Black
+
+Many photographers imagine a RAW file as an "uncompressed color photograph." In reality, a <Val ref="shot.bitDepth" /> RAW capture is a **single-channel monochrome mosaic of photon counts**. Think of the front end of an <Term id="isp-pipeline" locale="en" /> like washing vegetables and taring your kitchen scale before cooking: defective pixels are grains of sand, black level is the bowl weight, and lens shading is uneven pan heat. You must fix them in the unmixed <Term id="scene-linear" locale="en" /> while counts stay strictly linear and pixel noise stays spatially independent—once demosaicing blends neighbors, one isolated hot pixel explodes into a 5×5 colored star that can never be plucked out cleanly.
+
+Step one is the counterintuitive **<Term id="blc" locale="en" />**: shoot a pitch-black frame with the lens cap on, and a 14-bit RAW file reads **`512` or `2048`**, never `0`! Why add such a tall floor? Because zero-light read noise fluctuates **equally positive and negative** around zero. Anchor zero light at `0`, and unsigned integers chop off the entire negative half-wave—shifting the dark mean upward so 100-frame stacking can never average back to black. Worse yet, daylight white balance multiplies red (~1.9×) and blue (~1.5×) harder than green, turning pure black shadows into **glowing magenta fog**!
+
+Sensors therefore wrap their active area with metal-shielded **<Term id="optical-black" locale="en" /> (OB) pixels** to measure live per-channel pedestals every frame, subtracting them in floating point while **preserving negative noise tails** downstream. Compare `BL=0` clipping against a clean `BL=512` pedestal below using our live 100-frame PixelWorker averager:
+
+<Lab id="ch6.black-level" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-6-1-blc" title="Expand: Linear RAW Ordering Laws, Half-Normal Clipping Bias & OB Normalization" locale="en">
+  <p>
+    Both hardware single-frame ISPs and mobile burst pipelines lock BLC, DPC, LSC, GIC, and RAW denoising ahead of demosaicing to preserve radiometric linearity, pixel-wise noise independence, and error containment<Cite id="karaimer-brown-2016" locale="en" /><Cite id="ramanath-2005" locale="en" /><Cite id="delbracio-2021" locale="en" />. Clipping zero-mean Gaussian read noise at zero shifts the expected dark floor upward by σ/√(2π) ≈ 0.3989 σ, making per-channel OB pedestal calibration and DNG linear normalization mandatory<Cite id="foi-2008" locale="en" /><Cite id="adobe-dng-17" locale="en" />.
+  </p>
+  <Formula
+    id="ch6-blc-clip"
+    tex={String.raw`\mathbb{E}\big[\max(0,\epsilon)\big] = \frac{\sigma_{\text{read}}}{\sqrt{2\pi}} \approx 0.3989\,\sigma_{\text{read}}, \qquad I_{\text{norm}}(y,x) = \frac{I_{\text{raw}}(y,x) - BL_{c(y,x)}}{WL - BL_{c(y,x)}}`}
+    label="Zero-clipped Gaussian read-noise bias and 4-channel Bayer black-level normalization"
+  />
+</Deep>
+</section>
+
+<section id="s-6-2">
+## 6.2 Same-Color 3×3 DPC, 17×13 Mesh LSC & Gr/Gb Maze Fix
+
+Once tared to zero, linear RAW passes through three surgical front-end repairs:
+
+1. **<Term id="dpc" locale="en" />**: cosmic rays and crystal defects continually spawn isolated hot or dead pixels. Inside an un-demosaiced Bayer grid, **you must never compare a red pixel against neighboring green pixels** (a red sweater naturally makes red much brighter than green!). Dynamic DPC therefore inspects only the **8 same-color neighbors at stride 2** and interpolates along the minimum-gradient axis—erasing isolated hot pixels while leaving a crisp 1-pixel wire completely intact.
+2. **<Term id="lsc-mesh" locale="en" />**: lens corners suffer both brightness falloff and CRA-induced color shading (green centers, magenta corners). Modern ISPs store a **4-channel 17×13 2D gain mesh** interpolated bilinearly across the frame. Yet physics always sends a bill: **boosting dark corners by 2.4× also amplifies corner noise standard deviation σ by 2.4×!** That is why high-ISO night modes deliberately back off brightness LSC to keep corners from erupting in noise.
+3. **<Term id="gic-maze" locale="en" />**: green pixels sitting in red rows (Gr) versus blue rows (Gb) experience asymmetric wiring and deep red crosstalk, causing 2%–5% sensitivity mismatch. Left uncorrected, directional demosaicing mistakes flat gray walls for fine checkerboard texture and weaves dense **maze artifacts** across the photo!
+
+Toggle DPC, 17×13 LSC strength, and GIC in the clinic below while watching the 16× pixel loupe and live PixelWorker corner-σ readout:
+
+<Lab id="ch6.raw-frontend" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-6-2-frontend" title="Expand: Directional 3×3 DPC, 17×13 Bilinear GainMap & Gated GIC Equations" locale="en">
+  <p>
+    Same-color dynamic DPC pairs absolute and relative outlier thresholds with minimum-gradient directional replacement to preserve fine lines<Cite id="ramanath-2005" locale="en" />. Adobe DNG OpcodeList2 GainMaps bilinearly interpolate per-channel 17×13 grids whose gain G scales local noise σ linearly<Cite id="adobe-dng-17" locale="en" /><Cite id="bayer-1976" locale="en" />. GIC applies Gaussian gradient gating so weak Gr/Gb checkerboard mismatch is equalized without blurring real high-frequency detail<Cite id="delbracio-2021" locale="en" />.
+  </p>
+  <Formula
+    id="ch6-dpc-lsc"
+    tex={String.raw`\text{isHot} \iff (P_c - P_{\max}) > \max(\tau_{\text{abs}},\,\tau_{\text{rel}} P_{\max}), \qquad I_{\text{LSC}} = G_c(y,x)\cdot I_{\text{in}} \implies \sigma_{\text{LSC}} = G_c\cdot\sigma`}
+    label="Same-color 3×3 hot-pixel threshold and linear corner noise amplification under LSC"
+  />
+  <Formula
+    id="ch6-gic"
+    tex={String.raw`\delta(y,x) = \bar{G}_{\text{opp}}(y,x) - I(y,x), \qquad I_{\text{GIC}}(y,x) = I(y,x) + \frac{1}{2}\exp\!\left(-\frac{\delta^2}{2\tau_{\text{gic}}^2}\right)\delta(y,x)`}
+    label="Edge-preserving gated Gr/Gb green-imbalance equalization"
+  />
+</Deep>
+</section>
+
+<section id="s-6-3">
+## 6.3 Poisson-Gaussian Noise & Generalized Anscombe Transform
+
+The final front-end hurdle bedevils every denoiser: **real RAW noise is not uniform across brightness!** Under the <Term id="poisson-gaussian" locale="en" /> law, deep shadows carry only a modest constant read-noise floor, whereas brighter tones suffer rapidly growing photon shot noise—pushing highlight variance **more than 10× higher** than shadow variance.
+
+Sweep a single fixed-threshold denoiser across that ramp and you lose either way: tune for shadows and highlights stay grainy; tune for highlights and shadows smear into plastic mush.
+
+Mathematicians solved this with an astonishingly sleek tool—the **<Term id="anscombe-gat" locale="en" />**: pass the linear RAW signal through a square-root variance-stabilizing curve, and **noise variance flattens to a constant `1` from the deepest shadows to the brightest highlights!** One uniform-threshold edge-preserving denoiser now works optimally everywhere, before the inverse transform restores clean linear RAW values.
+
+Drag the GAT blend slider or click the three presets below to watch both the noisy gray-ramp envelope and the variance ramp iron out into a flat horizontal line:
+
+<Lab id="ch6.anscombe" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-6-3-anscombe" title="Expand: Foi Poisson-Gaussian Model, Generalized Anscombe & Unbiased Inversion" locale="en">
+  <p>
+    Single-frame linear RAW heteroscedastic noise is modeled by Foi et al. as Poisson photon shot noise plus additive Gaussian read noise<Cite id="foi-2008" locale="en" />. Starck et al.'s Generalized Anscombe Transform stabilizes variance to unity across luminance, while Mäkitalo & Foi (2013) derived the exact unbiased inverse eliminating low-photon Jensen brightness bias<Cite id="starck-1998" locale="en" /><Cite id="makitalo-foi-2013" locale="en" />.
+  </p>
+  <Formula
+    id="ch6-pg-gat"
+    tex={String.raw`\operatorname{Var}(z) = \alpha y + \sigma^2, \qquad f_{\text{GAT}}(z) = \frac{2}{\alpha}\sqrt{\max\!\left(0,\;\alpha z + \frac{3}{8}\alpha^2 + \sigma^2\right)} \implies \operatorname{Var}\!\big(f_{\text{GAT}}(z)\big) \approx 1`}
+    label="Linear RAW Poisson-Gaussian variance law and Generalized Anscombe Transform"
+  />
+  <Formula
+    id="ch6-gat-inv"
+    tex={String.raw`\hat{y}_{\text{alg}} = \frac{\alpha}{4}\hat{t}^2 - \frac{3}{8}\alpha - \frac{\sigma^2}{\alpha}`}
+    label="Asymptotic algebraic inverse GAT restoring linear scene irradiance"
+  />
+</Deep>
+</section>

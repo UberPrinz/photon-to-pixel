@@ -1,0 +1,108 @@
+---
+slug: ch04-exposure-shutter
+chapter: 4
+kicker: 'CHAPTER 04 · METERING, EQUIVALENCE & SHUTTER PHYSICS'
+title: '第 4 章：测光、曝光等效与快门物理'
+lead: '为什么对着洁白雪地拍出的照片灰扑扑的？为什么全画幅 f/2.8 与 APS-C f/1.8 捕获的总光子数几乎一模一样？从 18% 中灰测光迷思到每秒狂飙 7 米的碳纤维双帘幕与电子卷帘果冻，本章带你摸透相机控制“时间与光通量”的全部硬核物理。'
+toc:
+  - { id: 's-4-1', code: '4.1', label: '中灰测光“白加黑减”与画幅等效真相' }
+  - { id: 's-4-2', code: '4.2', label: '机械双帘幕快门、X-Sync 与 EFCS 切散景' }
+  - { id: 's-4-3', code: '4.3', label: '镜间快门、电子卷帘果冻与全局快门' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-4-1">
+## 4.1 中灰测光“白加黑减”与画幅等效真相
+
+你端起相机对着阳光下的白雪按下快门，成片里的雪却脏成了阴沉的“水泥灰”；转头去拍一堆黑煤，相机又擅自把它拉亮成灰扑扑的石块。这不是相机坏了，而是**反射式测光表天生是个“色盲且失忆”的光度计**——它根本不知道眼前的物体本来是白雪（反射率约 80%）还是黑煤（反射率约 3%），只能一律武断地假设：**镜头里所有反射光的平均值，就是约 12.5%–18% 的标准中灰**。
+
+于是就诞生了摄影史最著名的口诀——**“白加黑减”**：拍大面积雪景时，必须手动加 **+1.5 到 +2.0 EV** 曝光补偿，把灰雪推回洁白；拍黑煤或暗夜舞台时，则要减 **-1.5 到 -2.0 EV**，把发灰的黑底按回深邃。
+
+另一个在摄影圈吵了二十年的迷思是：**“大底相机用 f/2.8 进光更亮吗？”** 物理学的回答既干脆又反直觉：
+- **每平方微米接受到的光子密度完全一样**——只要同样是 f/2.8 和 <Val ref="shot.shutter_s" />，手机小底与全画幅传感器的单位面积照度一分不差；
+- **真正拉开差距的是整幅画面的总光子数**——全画幅传感器面积是 APS-C 的 **2.34 倍**、是 M4/3 的 **3.84 倍**！把 APS-C 换上 f/1.8 镜头，单位面积照度虽然更高，可乘上更小的底面积，两块传感器收集到的**整幅总光通量竟与全画幅 f/2.8 精确打平**！
+
+在下方天平里点击“雪地拍灰需 +2 EV”、“黑煤拍灰需 -2 EV”与“全幅 f/2.8 ≡ APS-C f/1.8”，亲眼见证测光补偿与 <Term id="format-equivalence" locale="zh" /> 的严格守恒：
+
+<Lab id="ch4.metering-equivalence" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-4-1-metering" title="展开：ISO 2720 反射测光方程、ISO 12232 三轨感光度与画幅等效定理" locale="zh">
+  <p>
+    曝光值 <Term id="exposure-value" locale="zh" /> 沿用 APEX 对数标尺，ISO 2720 反射式测光方程通过校准常数 <Term id="iso-calibration-k" locale="zh" />（Canon/Nikon/Sekonic 取 12.5，Minolta/Pentax 历史取 14，相差 0.1635 EV）把场景平均亮度映射至拍摄参数，其隐含有效平均反射率约 12.5%，与柯达 18% 视觉等分灰卡恰好存在约 0.526 EV 的半档偏差<Cite id="iso-2720-1974" locale="zh" /><Cite id="ansi-apex-1986" locale="zh" /><Cite id="adams-1981" locale="zh" />。数码感光度由 <Term id="iso-12232" locale="zh" /> 拆分为饱和度基准 S_sat、标准输出灵敏度 SOS（二者天然保留约 2.96 EV 高光余量）与厂商推荐指数 REI<Cite id="iso-12232-2019" locale="zh" />。
+  </p>
+  <Formula
+    id="ch4-iso2720"
+    tex={String.raw`\text{EV} = \log_2\!\left(\frac{N^2}{t_{\text{exp}}}\right), \qquad \frac{N^2}{t_{\text{exp}}} = \frac{L\cdot S}{K_{\text{meter}}}, \qquad S_{\text{sat}} = \frac{78}{H_{\text{sat}}},\quad \text{SOS} = \frac{10}{H_{\text{sos}}}`}
+    label="APEX 曝光值、ISO 2720 反射测光方程与 ISO 12232 饱和/中灰基准"
+  />
+  <Formula
+    id="ch4-equivalence"
+    tex={String.raw`E_{\text{sensor}} = \frac{\pi \tau L}{4 N^2}, \qquad \Phi_{\text{total}} = E_{\text{sensor}}\cdot A_{\text{sensor}}, \qquad (f_{\text{eq}},\, N_{\text{eq}},\, \text{ISO}_{\text{eq}}) = (C f,\, C N,\, C^2\,\text{ISO})`}
+    label="像面照度独立于画幅与跨画幅总光子通量等效变换定律"
+  />
+</Deep>
+</section>
+
+<section id="s-4-2">
+## 4.2 机械双帘幕快门、X-Sync 与 EFCS 切散景
+
+既然传感器像一片随时准备接雨的太阳能板，相机怎么精准控制它只淋 **1/4000 秒** 的光子雨？答案不是靠一扇门在 0.25 毫秒内弹开再关上——那样巨大的加速度会把任何金属叶片扯成碎片。
+
+工程师的绝妙解法是 <Term id="focal-plane-shutter" locale="zh" />：在 <Val ref="shot.sensor" /> 传感器正前方并排架设**前帘（打开曝光）与后帘（遮蔽结束）**两套超轻碳纤维叶片组，它们以约 **6.86 m/s** 的惊人速度沿 24 mm 短边纵走，全程大约需要 **3.5 ms**。
+- **在 1/125 s 或 1/250 s（<Term id="x-sync" locale="zh" /> 临界）以下**：前帘已经彻底冲到终点、整块传感器完全敞开，后帘还没出发——此时引爆一只千分之一秒的闪光灯，整幅画面受光均匀完美。
+- **超过 1/250 s（例如 1/4000 s = 0.25 ms）**：前帘才刚起步，后帘就立刻贴身紧追！两帘之间只剩一条宽仅 **1.71 mm** 的细窄光缝从头扫到尾——如果这时点亮普通单次闪光灯，画面上就只剩一条窄亮带和一大片漆黑的帘幕阴影（必须改用高频脉动的 <Term id="hss-sync" locale="zh" /> 才能补全整幅）。
+
+那为什么很多无反相机开启安静无震的 <Term id="efcs" locale="zh" /> 后，在 **f/1.4 大光圈 + 1/4000 s 高速快门** 下，背景里的圆形焦外散景竟然会被诡异地“切掉半边”？看下方 Fig 4.2 剖面底座里的深度落差就瞬间恍然大悟：电子前帘精准发生在**硅片表面**，而机械后帘却悬在硅片前方约 **3 mm** 的高处！大光圈汇聚下来的光锥张角极宽，当狭缝窄过光锥在后帘平面的投影直径时，高处的物理后帘就会提前一刀斜切掉焦外光斑的边缘：
+
+<Lab id="ch4.focal-plane-shutter" locale="zh" figure="fig42-shutter" surfaceKind="paper" />
+
+<Deep id="deep-4-2-shutter" title="展开：双帘幕狭缝运动学、X-Sync 判据、镜间快门效率与 EFCS 光锥截断公式" locale="zh">
+  <p>
+    纵走双帘幕在行进时间 T_transit 下以恒速扫过传感器高度 H_s，当曝光时长短于 T_transit 时退化为固定宽度的运动狭缝<Cite id="ray-2002" locale="zh" />；而在 EFCS 模式下，传感器与后帘间的物理间距 z_shutter 使相对斜率为 s 的边缘光线透射比直接受限于狭缝与光锥截面之比。置于光阑处的 <Term id="leaf-shutter" locale="zh" /> 虽可实现极高速全域闪光同步，但在极高速全开光圈时受叶片启闭时间影响，快门有效通光效率与实际散景直径均会略微收缩<Cite id="ray-2002" locale="zh" />。
+  </p>
+  <Formula
+    id="ch4-slit-kinematics"
+    tex={String.raw`v_c = \frac{H_s}{T_{\text{transit}}}, \qquad w_{\text{slit}} = H_s\cdot\min\!\left(1,\,\frac{t_{\text{exp}}}{T_{\text{transit}}}\right), \qquad t_{\text{X-sync}} = T_{\text{transit}} + \Delta t_{\text{flash}}`}
+    label="焦平面双帘幕线速度、窄缝宽度与闪光同步极限"
+  />
+  <Formula
+    id="ch4-efcs-clip"
+    tex={String.raw`D_{\text{cone}} = \frac{z_{\text{shutter}}}{N}, \qquad \tau_{\text{EFCS}}(s) = \max\!\left(0,\; 1 + \frac{z_{\text{shutter}}\cdot s}{w_{\text{slit}}}\right), \qquad \eta_{\text{leaf}} = \frac{\int_0^{t_{\text{tot}}} A(t)\,dt}{A_{\max}\,t_{\text{tot}}}`}
+    label="EFCS 焦外光锥截断透射比与镜间快门几何效率"
+  />
+</Deep>
+</section>
+
+<section id="s-4-3">
+## 4.3 镜间快门、电子卷帘果冻与全局快门
+
+彻底抛弃机械帘幕、改用纯电子电路逐行复位与逐行读出，就成了静音无磨损的 <Term id="rolling-shutter" locale="zh" />。但它的速度天花板卡在“把 4000 行像素挨个倒进 ADC 量化需要多久”：
+- **传统非堆栈全画幅**（读出耗时约 **67 ms**）：底部比顶部足足晚拍了 1/15 秒！高速旋转的螺旋桨瞬间拧成诡异的弯香蕉，窗外飞驰的电线杆歪成 18.5° 斜塔；更糟的是在 50 Hz 市电驱动的 100 Hz 频闪灯光下，不同行踩在不同明暗波谷上，画面立刻被切出 **6.7 道刺眼黑条**！
+- **堆栈式 CMOS**（读出压缩至 **3.7 ms**）：利用背侧高速并行 ADC，把果冻倾斜角压到仅 **1.1°**，几乎追平甚至超越机械快门！
+- **<Term id="global-shutter" locale="zh" />（0 ms 同步锁存）**：在每颗像素旁增设一个全遮光微型模拟存储节点，曝光结束瞬间数千万像素同时“咔嚓”锁存电荷再从容读出——果冻与频闪条纹瞬间彻底消失，闪光同步直冲 1/80,000 s！唯一的物理代价是存储节点占用了像素面积，满阱容量与原生基准 ISO 略微让步。
+
+在下方实验台一键切换“螺旋桨果冻”、“100 Hz 频闪横条”与“全局快门瞬间笔直”，还可以试着把单行曝光拖到 **10 ms（1/100 s）**，看 100 Hz 频闪横条如何在整周期积分下神奇消失：
+
+<Lab id="ch4.rolling-global" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-4-3-rolling" title="展开：卷帘果冻倾角、100/120 Hz 与 PWM 频闪积分模型及全局快门权衡" locale="zh">
+  <p>
+    依据实测 14-bit 全画幅读出时序数据，非堆栈与堆栈式 CMOS 的整幅扫描耗时相差近 20 倍<Cite id="kasson-rolling-2023" locale="zh" />；在正弦交流整流频闪 f_flicker = 2 f_ac 下，各行积分亮度随行起始时间呈余弦调制并受 sinc 包络衰减，因此当曝光时间取频闪周期整数倍时调制精确归零。背照堆栈式全局快门通过像元内遮光存储节点彻底消除扫描时差，工程设计上需平衡满阱容量与寄生光敏度（PLS）<Cite id="sakakibara-2018" locale="zh" />。
+  </p>
+  <Formula
+    id="ch4-rolling-skew"
+    tex={String.raw`\Delta x_{\text{skew}} = v_{\text{img}}\cdot T_{\text{read}}, \qquad \phi = \arctan\!\left(\frac{v_{\text{img}}\cdot T_{\text{read}}}{H_s}\right), \qquad N_{\text{bands}} = 2 f_{\text{ac}}\cdot T_{\text{read}}`}
+    label="卷帘快门果冻倾斜角与工频频闪横条周期数"
+  />
+  <Formula
+    id="ch4-flicker-sinc"
+    tex={String.raw`I(t_0) = 1 + m\,\operatorname{sinc}\!\left(\pi f_{\text{flicker}} t_{\text{exp}}\right)\cos\!\left(2\pi f_{\text{flicker}} t_0 + \pi f_{\text{flicker}} t_{\text{exp}} + \varphi_0\right)`}
+    label="逐行曝光时间积分对正弦频闪光源的 sinc 包络调制"
+  />
+</Deep>
+</section>

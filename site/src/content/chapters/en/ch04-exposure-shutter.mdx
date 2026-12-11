@@ -1,0 +1,108 @@
+---
+slug: ch04-exposure-shutter
+chapter: 4
+kicker: 'CHAPTER 04 · METERING, EQUIVALENCE & SHUTTER PHYSICS'
+title: 'Chapter 4: Metering, Equivalence & Shutter Physics'
+lead: 'Why does bright snow photograph as gloomy gray? Why does full-frame f/2.8 collect virtually the same total photons as APS-C f/1.8? From 18% middle-gray metering myths to 7 m/s carbon-fiber dual curtains and rolling-shutter jello, this chapter unpacks how cameras meter flux and slice time.'
+toc:
+  - { id: 's-4-1', code: '4.1', label: 'Middle-Gray Metering & Format Equivalence' }
+  - { id: 's-4-2', code: '4.2', label: 'Dual-Curtain Shutters, X-Sync & EFCS Bokeh Clip' }
+  - { id: 's-4-3', code: '4.3', label: 'Leaf, Rolling Jello, Flicker & Global Shutters' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-4-1">
+## 4.1 Middle-Gray Metering & Format Equivalence
+
+Point a camera at sun-drenched snow and press the shutter, and the snow comes back muddy gray; aim at a pile of black coal, and the camera stubbornly brightens it to gray gravel. Nothing is broken—**a reflected-light meter cannot know whether a scene is intrinsically white (80% reflectance) or black (3% reflectance)**. It blindly assumes every scene averages to **12.5%–18% middle gray**.
+
+That single blindness explains the classic rule of exposure compensation: **add +1.5 to +2.0 EV for snow** to restore bright white, and **subtract -1.5 to -2.0 EV for dark subjects** to keep blacks truly black.
+
+Just as persistent is the myth that "a full-frame f/2.8 lens delivers brighter light onto the sensor." Physics splits the truth cleanly in two:
+- **Per-square-micron illuminance is identical**—at f/2.8 and <Val ref="shot.shutter_s" />, a phone sensor and a full-frame sensor receive the exact same photon density per pixel area;
+- **Total collected photons scale with sensor area**—a full-frame die has **2.34×** the area of APS-C and **3.84×** that of Micro Four Thirds. Put an f/1.8 lens on APS-C, and its higher illuminance times its smaller area lands on the **exact same total photon flux** as full-frame at f/2.8!
+
+Click the snow, coal, and APS-C equivalence presets on the balance below to verify metering compensation and <Term id="format-equivalence" locale="en" /> firsthand:
+
+<Lab id="ch4.metering-equivalence" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-4-1-metering" title="Expand: ISO 2720 Metering Equation, ISO 12232 Speeds & Equivalence Laws" locale="en">
+  <p>
+    <Term id="exposure-value" locale="en" /> follows the logarithmic APEX scale, while ISO 2720 maps scene luminance to exposure via the <Term id="iso-calibration-k" locale="en" /> (12.5 for Canon/Nikon/Sekonic vs 14 historically for Minolta/Pentax, a 0.1635 EV gap), anchoring auto-exposure near 12.5% reflectance—roughly 0.526 EV darker than an 18% Kodak gray card<Cite id="iso-2720-1974" locale="en" /><Cite id="ansi-apex-1986" locale="en" /><Cite id="adams-1981" locale="en" />. Digital speed ratings under <Term id="iso-12232" locale="en" /> distinguish saturation speed S_sat, standard output sensitivity SOS (providing ~2.96 EV highlight headroom), and manufacturer REI<Cite id="iso-12232-2019" locale="en" />.
+  </p>
+  <Formula
+    id="ch4-iso2720"
+    tex={String.raw`\text{EV} = \log_2\!\left(\frac{N^2}{t_{\text{exp}}}\right), \qquad \frac{N^2}{t_{\text{exp}}} = \frac{L\cdot S}{K_{\text{meter}}}, \qquad S_{\text{sat}} = \frac{78}{H_{\text{sat}}},\quad \text{SOS} = \frac{10}{H_{\text{sos}}}`}
+    label="APEX EV, ISO 2720 reflected metering, and ISO 12232 saturation/SOS definitions"
+  />
+  <Formula
+    id="ch4-equivalence"
+    tex={String.raw`E_{\text{sensor}} = \frac{\pi \tau L}{4 N^2}, \qquad \Phi_{\text{total}} = E_{\text{sensor}}\cdot A_{\text{sensor}}, \qquad (f_{\text{eq}},\, N_{\text{eq}},\, \text{ISO}_{\text{eq}}) = (C f,\, C N,\, C^2\,\text{ISO})`}
+    label="Format-independent illuminance and cross-format total-photon equivalence scaling"
+  />
+</Deep>
+</section>
+
+<section id="s-4-2">
+## 4.2 Dual-Curtain Shutters, X-Sync & EFCS Bokeh Clip
+
+How does a camera expose a sensor to photon rain for just **1/4000 s**? Snapping a single door open and shut in 0.25 ms would generate accelerations that shred metal blades.
+
+Instead, engineers built the <Term id="focal-plane-shutter" locale="en" />: two featherweight carbon-fiber blade sets—a **front curtain** to open exposure and a **rear curtain** to close it—racing vertically across the 24 mm <Val ref="shot.sensor" /> frame at **~6.86 m/s** in roughly **3.5 ms**.
+- **At or below 1/250 s (<Term id="x-sync" locale="en" />)**: the front curtain finishes crossing before the rear curtain departs, leaving a full-frame open window where a single flash pulse illuminates every pixel evenly.
+- **Faster than 1/250 s (e.g. 1/4000 s = 0.25 ms)**: the rear curtain chases immediately behind the front curtain, sweeping a **1.71 mm narrow slit** down the frame. Fire a normal single-pulse flash here and the closed curtain casts a solid black shadow bar across most of the image (requiring high-frequency <Term id="hss-sync" locale="en" /> pulsing to cover the sweep).
+
+Why does quiet, shock-free <Term id="efcs" locale="en" /> mysteriously slice the top off circular bokeh balls at **f/1.4 and 1/4000 s**? Inspect the recessed sensor cavity in Fig 4.2 below: the electronic front curtain resets right on the **silicon surface**, whereas the mechanical rear curtain flies **~3 mm in front of the chip**. At wide apertures, out-of-focus light arrives as a broad cone; once the slit narrows below that cone's width at the rear-curtain plane, the raised mechanical blade clips one edge of every bokeh disc:
+
+<Lab id="ch4.focal-plane-shutter" locale="en" figure="fig42-shutter" surfaceKind="paper" />
+
+<Deep id="deep-4-2-shutter" title="Expand: Slit Kinematics, X-Sync Criterion, Leaf Efficiency & EFCS Ray Clipping" locale="en">
+  <p>
+    A vertical dual-curtain shutter sweeps sensor height H_s in transit time T_transit, collapsing to a constant-width travelling slit whenever exposure drops below T_transit<Cite id="ray-2002" locale="en" />. Under EFCS, the axial offset z_shutter between the silicon plane and rear curtain asymmetrically vignettes wide-aperture rays. An iris-plane <Term id="leaf-shutter" locale="en" /> enables ultra-fast full-frame flash sync, trading slight shutter efficiency loss and narrowed effective aperture at extreme speeds<Cite id="ray-2002" locale="en" />.
+  </p>
+  <Formula
+    id="ch4-slit-kinematics"
+    tex={String.raw`v_c = \frac{H_s}{T_{\text{transit}}}, \qquad w_{\text{slit}} = H_s\cdot\min\!\left(1,\,\frac{t_{\text{exp}}}{T_{\text{transit}}}\right), \qquad t_{\text{X-sync}} = T_{\text{transit}} + \Delta t_{\text{flash}}`}
+    label="Dual-curtain transit velocity, moving slit width, and X-Sync threshold"
+  />
+  <Formula
+    id="ch4-efcs-clip"
+    tex={String.raw`D_{\text{cone}} = \frac{z_{\text{shutter}}}{N}, \qquad \tau_{\text{EFCS}}(s) = \max\!\left(0,\; 1 + \frac{z_{\text{shutter}}\cdot s}{w_{\text{slit}}}\right), \qquad \eta_{\text{leaf}} = \frac{\int_0^{t_{\text{tot}}} A(t)\,dt}{A_{\max}\,t_{\text{tot}}}`}
+    label="EFCS ray-cone vignetting factor and leaf-shutter geometric efficiency"
+  />
+</Deep>
+</section>
+
+<section id="s-4-3">
+## 4.3 Leaf, Rolling Jello, Flicker & Global Shutters
+
+Remove mechanical blades altogether and reset/read pixels row by row, and you get a silent <Term id="rolling-shutter" locale="en" />. Its Achilles' heel is total frame readout duration:
+- **Non-stacked full-frame BSI (~67 ms readout)**: the bottom row exposes 1/15 s after the top row! Spinning propeller blades bend into curved bananas, passing utility poles lean by 18.5°, and 50 Hz mains lighting (pulsing at 100 Hz) paints **6.7 harsh dark bands** across the frame.
+- **Stacked CMOS (~3.7 ms readout)**: massively parallel column ADCs bonded behind the pixels shrink skew to a barely visible **1.1°**, matching or beating mechanical curtains.
+- **<Term id="global-shutter" locale="en" /> (0 ms simultaneous latch)**: adding a light-shielded analog storage node inside every pixel lets all tens of millions of photodiodes transfer charge at the exact same instant—banishing jello skew and banding forever and unlocking 1/80,000 s flash sync, at the physical cost of slightly smaller full-well capacity and higher base ISO.
+
+Switch between non-stacked jello, 100 Hz flicker banding, and global shutter below—or slide row exposure to **10 ms (1/100 s)** to watch 100 Hz flicker bands vanish mathematically:
+
+<Lab id="ch4.rolling-global" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-4-3-rolling" title="Expand: Rolling Skew Angle, Flicker Sinc Envelope & Global Shutter Trade-Offs" locale="en">
+  <p>
+    Empirical 14-bit full-frame oscilloscope measurements confirm an almost 20× readout-speed leap from non-stacked (~67 ms) to stacked (~3.7 ms) CMOS sensors<Cite id="kasson-rolling-2023" locale="en" />. Under rectified AC flicker at 2 f_ac, row-integrated brightness follows a sinc-damped cosine that cancels to zero whenever exposure is an integer multiple of the flicker period. Back-illuminated stacked global shutters eliminate scan skew completely while balancing full-well capacity against parasitic light sensitivity (PLS)<Cite id="sakakibara-2018" locale="en" />.
+  </p>
+  <Formula
+    id="ch4-rolling-skew"
+    tex={String.raw`\Delta x_{\text{skew}} = v_{\text{img}}\cdot T_{\text{read}}, \qquad \phi = \arctan\!\left(\frac{v_{\text{img}}\cdot T_{\text{read}}}{H_s}\right), \qquad N_{\text{bands}} = 2 f_{\text{ac}}\cdot T_{\text{read}}`}
+    label="Rolling shutter vertical skew angle and AC flicker band count"
+  />
+  <Formula
+    id="ch4-flicker-sinc"
+    tex={String.raw`I(t_0) = 1 + m\,\operatorname{sinc}\!\left(\pi f_{\text{flicker}} t_{\text{exp}}\right)\cos\!\left(2\pi f_{\text{flicker}} t_0 + \pi f_{\text{flicker}} t_{\text{exp}} + \varphi_0\right)`}
+    label="Row-integrated sinusoidal flicker modulation with sinc nulling envelope"
+  />
+</Deep>
+</section>

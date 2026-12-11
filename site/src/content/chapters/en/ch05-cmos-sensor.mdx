@@ -1,0 +1,92 @@
+---
+slug: ch05-cmos-sensor
+chapter: 5
+kicker: 'CHAPTER 05 · CMOS PIXEL STACK & EMVA 1288 NOISE'
+title: 'Chapter 5: CMOS Pixel Stack & EMVA 1288'
+lead: 'After clearing the shutter, every photon still has to traverse an IR-cut glass, quartz low-pass filter, shifted microlens, and Bayer dye before plunging into 3 µm of silicon. This chapter slices open a stacked BSI CMOS pixel to reveal wavelength-dependent absorption, 4T-APS+CDS reset-noise cancellation, and dual native ISO.'
+toc:
+  - { id: 's-5-1', code: '5.1', label: 'Micro-Optical Stack: CRA Shift, BSI/Stacked & Silicon Depth' }
+  - { id: 's-5-2', code: '5.2', label: '4T-APS Four-Step Readout & CDS Tare Cancellation' }
+  - { id: 's-5-3', code: '5.3', label: 'Dual Native ISO (DCG), Column ADC & EMVA 1288 PTC' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-5-1">
+## 5.1 Micro-Optical Stack: CRA Shift, BSI/Stacked & Silicon Depth
+
+Never picture a <Val ref="shot.sensor" /> image sensor as a flat slab of black glass. Under a microscope, every <Val ref="shot.pixelPitch_um" /> pixel is a multi-story optical skyscraper that each photon must navigate:
+
+1. **<Term id="ir-cut-filter" locale="en" /> & <Term id="olpf" locale="en" />**: intrinsic silicon responds to invisible 700–1100 nm near-infrared light, so an IR-cut filter blocks it before it washes out colors; coarser sensors also pair birefringent quartz plates to split point light into four sub-spots, notching frequencies near Nyquist to suppress color moiré.
+2. **On-Chip Microlenses & <Term id="cra" locale="en" />**: at the frame corners, light strikes at angles exceeding 25°. Left centered, a microlens would steer oblique light straight into a neighboring pixel. Lithography therefore shifts edge microlenses **inward toward the optical axis by ~600 nm**.
+3. **<Term id="cfa-bayer" locale="en" /> & Architecture Leap (FSI → <Term id="bsi-cmos" locale="en" /> → <Term id="stacked-cmos" locale="en" />)**: older front-side illuminated chips buried silicon beneath metal wiring tunnels; modern back-side illumination flips and thins the wafer to **3–5 µm**, moves wiring behind the photodiode, bonds a dedicated logic/ADC wafer via **Cu-Cu hybrid pillars**, and etches oxide <Term id="dti" locale="en" /> walls between pixels to halt crosstalk.
+
+Even inside pure silicon, **different wavelengths stop at wildly different depths**: **450 nm blue light** is 63% absorbed within **0.39 µm** of the surface, while **650 nm red light** penetrates **3.58 µm** deep—barely caught before the back wall of a 3 µm BSI wafer!
+
+</section>
+
+<section id="s-5-2">
+## 5.2 4T-APS Four-Step Readout & CDS Tare Cancellation
+
+Once photons liberate electrons in silicon, counting them accurately requires **<Term id="four-t-aps" locale="en" /> + <Term id="pinned-photodiode" locale="en" /> (PPD) + <Term id="cds" locale="en" />**.
+
+Think of pixel readout as **weighing water inside a cup whose empty weight fluctuates randomly every time you pick it up**. Resetting the tiny 2 fF floating-diffusion (FD) capacitor freezes a random thermal **kTC reset noise of ~18 e⁻**—fifteen times larger than a modern camera's 1.2 e⁻ read noise!
+
+Engineers erase it with a four-step digital tare (CDS): **1) Integrate** photoelectrons inside the pinned photodiode; **2) Reset FD and immediately sample V_rst** (recording the exact frozen kTC offset); **3) Pulse the transfer gate (TG) to dump all signal electrons onto FD and sample V_sig** (carrying the exact same kTC offset); **4) Subtract V_rst − V_sig**—canceling both the random kTC noise and fixed per-pixel DC offset cleanly to zero!
+
+Explore Fig 5.1 below: switch between **450 nm shallow blue** and **650 nm deep red + corner CRA shift**, and toggle CDS off to watch the 18 e⁻ kTC floor erupt:
+
+<Lab id="ch5.pixel-stack-cds" locale="en" figure="fig51-cmos" isoGl={true} surfaceKind="paper" />
+
+<Deep id="deep-5-1-pixel" title="Expand: CRA Microlens Shift, Green (2008) Silicon Depth & 4T-APS CDS Math" locale="en">
+  <p>
+    Peripheral microlens inward shift follows exact Snell refraction through the optical stack<Cite id="nakamura-2005" locale="en" />. Intrinsic silicon absorption α(λ) at 300 K comes from Green's self-consistent dataset, shaping channel <Term id="quantum-efficiency" locale="en" /> across wavelengths<Cite id="green-2008" locale="en" /><Cite id="bayer-1976" locale="en" />. Modern 4T-APS pinned photodiodes and wafer-level Cu-Cu hybrid stacking trace back to Fossum and Kagawa et al.<Cite id="fossum-1997" locale="en" /><Cite id="fossum-hondongwa-2014" locale="en" /><Cite id="kagawa-2016" locale="en" />.
+  </p>
+  <Formula
+    id="ch5-cra-beer"
+    tex={String.raw`\Delta x_{\text{exact}} = H_{\text{phys}}\tan\!\left(\arcsin\!\frac{\sin\text{CRA}}{n_{\text{eff}}}\right), \qquad I(z) = I_0 e^{-\alpha(\lambda) z}, \qquad L_\alpha(\lambda) = \frac{1}{\alpha(\lambda)}`}
+    label="Exact CRA microlens inward shift and Beer-Lambert silicon absorption depth"
+  />
+  <Formula
+    id="ch5-cds"
+    tex={String.raw`\sigma_{V,kTC} = \sqrt{\frac{k_B T}{C_{\text{FD}}}}, \qquad V_{\text{CDS}} = V_{\text{rst}} - V_{\text{sig}} = \frac{N_e q}{C_{\text{FD}}} + \big(v_{\text{read},1} - v_{\text{read},2}\big)`}
+    label="Thermal kTC reset noise on FD and correlated double sampling cancellation"
+  />
+</Deep>
+</section>
+
+<section id="s-5-3">
+## 5.3 Dual Native ISO (DCG), Column ADC & EMVA 1288 PTC
+
+Converting electrons to voltage forces a painful dilemma: a large FD capacitor holds huge <Term id="full-well-capacity" locale="en" /> without highlight clipping, but yields only ~20 µV/e⁻ so downstream amplifier and <Val ref="shot.bitDepth" /> ADC noise swamps dim shadows; a tiny capacitor boosts gain to ~80 µV/e⁻ for ultra-clean shadows, yet saturates quickly in bright light.
+
+Modern sensors shatter this trade-off with a single transistor switch—**<Term id="dcg" locale="en" /> (Dual Native ISO)**:
+- **Low ISO (LCG wide-bucket mode)**: the switch connects extra capacitance (~8 fF) for 50,000+ e⁻ capacity and ~14 stops of dynamic range;
+- **Above the second native ISO (e.g., ISO 640/800, HCG tall-cylinder mode)**: the switch opens back to 2 fF, quadrupling voltage gain right inside the pixel before noisy downstream amplifiers—causing input-referred read noise to drop off a cliff!
+
+Once column-parallel single-slope ADCs digitize the voltage to <Val ref="shot.bitDepth" /> DN, the entire noise physics—from inescapable **photon shot noise** and **thermal dark current doubling every ~7°C** to spatial <Term id="dsnu-prnu" locale="en" />—is unified by the **EMVA 1288 linear model** and log-log <Term id="ptc" locale="en" />.
+
+Try the ISO 100 LCG, ISO 800 HCG noise-cliff, and 45°C long-exposure presets below to inspect live WebGL2 shot/read/dark noise alongside the EMVA 1288 SNR and read-noise step charts:
+
+<Lab id="ch5.dcg-ptc" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-5-3-emva" title="Expand: Dual Conversion Gain, Dark-Current Doubling & Full EMVA 1288 Model" locale="en">
+  <p>
+    Dual conversion gain architectures pioneered by Solhusvik et al. explain the empirical read-noise cliffs measured across commercial cameras (such as Sony A7 III at ISO 640 and A7R V at ISO 320), while single-layer BSI full-well density consistently clusters near 2500–4000 e⁻/µm²<Cite id="solhusvik-2013" locale="en" /><Cite id="claff-p2p-2024" locale="en" /><Cite id="sony-emva-datasheets" locale="en" />. Linear variance, 1/12 DN² quantization noise, absolute sensitivity threshold, and dynamic range follow EMVA 1288 and Janesick's photon-transfer formalism<Cite id="emva-1288-2016" locale="en" /><Cite id="emva-1288-2021" locale="en" /><Cite id="janesick-2007" locale="en" />.
+  </p>
+  <Formula
+    id="ch5-dcg-dark"
+    tex={String.raw`CG = \frac{q}{C_{\text{FD}}}, \qquad \sigma_{d,\text{in}} = \frac{\sigma_{V,\text{chain}}}{CG}, \qquad \mu_I(T) = \mu_I(T_0)\cdot 2^{\frac{T - T_0}{\Delta T_{\text{double}}}}`}
+    label="Conversion gain, input-referred read noise, and 7°C dark-current doubling law"
+  />
+  <Formula
+    id="ch5-emva1288"
+    tex={String.raw`\sigma_y^2 = K^2\big(\sigma_d^2 + \eta\mu_p\big) + \frac{1}{12}, \qquad \mu_{e,\min} = \frac{1}{2} + \sqrt{\frac{1}{4} + \sigma_d^2 + \frac{1}{12 K^2}}, \qquad \text{DR}_{\text{stops}} = \log_2\!\left(\frac{\mu_{e,\text{sat}}}{\mu_{e,\min}}\right)`}
+    label="EMVA 1288 temporal variance, absolute sensitivity threshold, and dynamic range in stops"
+  />
+</Deep>
+</section>
