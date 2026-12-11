@@ -1,1 +1,58 @@
-[]
+# Research skin RGB (210,160,130): BT.601 [171.530, 104.563, 155.439], BT.709 [168.464, 107.271, 154.375].
+# Expected values use the full-range luminance/chroma equations, without byte clipping.
+- id: "9.1"
+  source: "docs/research/04_computational_hdr_codec_and_display.md:322"
+  fn: display/ycbcrSubsample#rgbToYcbcr_DN
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    colors_DN: [[0, 0, 0], [255, 255, 255], [128, 128, 128], [255, 0, 0], [0, 255, 0], [0, 0, 255], [210, 160, 130]]
+  expected:
+    - [{"ycbcr": [0.0, 128.0, 128.0], "roundTrip": [0, 0, 0]}, {"ycbcr": [0.0, 128.0, 128.0], "roundTrip": [0, 0, 0]}]
+    - [{"ycbcr": [255.0, 128.0, 128.0], "roundTrip": [255, 255, 255]}, {"ycbcr": [255.0, 128.0, 128.0], "roundTrip": [255, 255, 255]}]
+    - [{"ycbcr": [128.0, 128.0, 128.0], "roundTrip": [128, 128, 128]}, {"ycbcr": [128.0, 128.0, 128.0], "roundTrip": [128, 128, 128]}]
+    - [{"ycbcr": [76.245, 84.9723476297968, 255.5], "roundTrip": [255, 0, 0]}, {"ycbcr": [54.213, 98.7841129553783, 255.5], "roundTrip": [255, 0, 0]}]
+    - [{"ycbcr": [149.685, 43.5276523702031, 21.234664764622], "roundTrip": [0, 255, 0]}, {"ycbcr": [182.376, 29.7158870446217, 12.1910083820168], "roundTrip": [0, 255, 0]}]
+    - [{"ycbcr": [29.07, 255.5, 107.265335235378], "roundTrip": [0, 0, 255]}, {"ycbcr": [18.411, 255.5, 116.3089916179832], "roundTrip": [0, 0, 255]}]
+    - [{"ycbcr": [171.53, 104.5632054176072, 155.4393723252496], "roundTrip": [210, 160, 130]}, {"ycbcr": [168.464, 107.271394697133, 154.3754127508255], "roundTrip": [210, 160, 130]}]
+
+# Research DCT [0,0], [0,1], [1,0], [7,7]: [-415.3750, -30.1857, 4.4655, 1.6755].
+# Research Q=50 zigzag: [-26,-3,0,-3,-2,-6,2,-4,1,-3,1,1,5,1,2,-1,1,-1,2,0,0,0,0,0,-1,-1,EOB].
+# Research rows (scale, Q00/Q77, nonzero, EOB index, center, RMSE, PSNR):
+# Q=90 (20, 3/20, 29, 43, 157, 2.565, 39.95).
+# Q=50 (100, 16/99, 20, 25, 155, 5.963, 32.62).
+# Q=15 (333.3, 53/255, 10, 14, 128, 10.676, 27.56).
+# Expected values follow T.81 coordinates and IJG integer scaling. EOB index is the last nonzero index.
+- id: "9.2"
+  source: "docs/research/04_computational_hdr_codec_and_display.md:402"
+  fn: display/jpegDct#jpegDct
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    source_DN: [52, 55, 61, 66, 70, 61, 64, 73, 63, 59, 55, 90, 109, 85, 69, 72, 62, 59, 68, 113, 144, 104, 66, 73, 63, 58, 71, 122, 154, 106, 70, 69, 67, 61, 68, 104, 126, 88, 68, 70, 79, 65, 60, 70, 77, 68, 58, 75, 85, 71, 64, 59, 55, 61, 65, 83, 87, 79, 69, 68, 65, 76, 78, 94]
+    qualities: [90, 50, 15]
+  expected:
+    coefficients: [-415.3749999999999, -30.185717276809, 4.4655237014137, 1.6754588169204]
+    quality:
+      - {"scale": 20, "steps": [3, 20], "nonzero": 29, "eob": 43, "center_DN": 157, "rmse_DN": 2.5647855660854, "psnr_dB": 39.9497823901613}
+      - {"scale": 100, "steps": [16, 99], "nonzero": 20, "eob": 25, "center_DN": 155, "rmse_DN": 5.9634302209383, "psnr_dB": 32.6208807712876, "quantized": [-26, -3, -6, 2, 2, -1, 0, 0, 0, -2, -4, 1, 1, 0, 0, 0, -3, 1, 5, -1, -1, 0, 0, 0, -3, 1, 2, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "zigzag": [-26, -3, 0, -3, -2, -6, 2, -4, 1, -3, 1, 1, 5, 1, 2, -1, 1, -1, 2, 0, 0, 0, 0, 0, -1, -1]}
+      - {"scale": 333, "steps": [53, 255], "nonzero": 10, "eob": 14, "center_DN": 128, "rmse_DN": 10.6763465192921, "psnr_dB": 27.5623503862233}
+
+# Research screen headroom 1×, 2×, 4.9246× weights: [0, 0.434783, 1].
+# Research RGB patches: [0.05, 0.18, 0.95], [0.05, 0.20909, 1.91562], [0.05, 0.25347, 4.73967].
+# Research patch luminance (nits): [10.2, 36.5, 192.8], [10.2, 42.4, 388.9], [10.2, 51.5, 962.2].
+# Expected uses the displayed headroom inputs in the §9.3 formula.
+- id: "9.3"
+  source: "docs/research/04_computational_hdr_codec_and_display.md:479"
+  fn: display/gainMap#applyGainMap
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    metadata: {"min_stops": 0, "max_stops": 2.3, "gamma": 1, "offsetBase": 0.015625, "offsetAlternate": 0.015625, "baseHeadroom_stops": 0, "alternateHeadroom_stops": 2.3}
+    headroom: [1, 2, 4.9246]
+    patches: [[0.05, 0], [0.18, 0.2], [0.95, 1]]
+    referenceWhite_nits: 203
+  expected:
+    - {"weight": 0, "result": [0.05, 0.18, 0.95], "luminance_nits": [10.15, 36.54, 192.85]}
+    - {"weight": 0.4347826086957, "result": [0.05, 0.2090891156963, 1.915625], "luminance_nits": [10.15, 42.4450904863479, 388.871875]}
+    - {"weight": 1, "result": [0.05, 0.2534653681736, 4.7396702965447], "luminance_nits": [10.15, 51.4534697392382, 962.1530701985819]}

@@ -1,1 +1,90 @@
-[]
+# Research p=6: illuminant [0.340674, 0.588638, 0.421838], gains [1.727866, 1, 1.395415].
+# Research McCamy examples (§7.1): [6505.08, 5002.10, 2857.29] K.
+# Expected values use the printed power mean and McCamy polynomial.
+- id: "GTC-5"
+  source: "docs/research/03_raw_isp_and_color_science.md:743"
+  fn: isp/awb#estimateIlluminant
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    samples: [[0.18, 0.36, 0.24], [0.42, 0.72, 0.52], [0.1, 0.22, 0.15], [0.3, 0.54, 0.37]]
+    powers: [1, 6, "max"]
+    illuminant: [0.52, 1, 0.65]
+    exposure: 1.4
+    whiteXy: [[0.3127, 0.329], [0.34567, 0.3585], [0.44757, 0.40745]]
+  expected:
+    estimates:
+      - {"e": [0.25, 0.46, 0.32], "gains": [1.84, 1, 1.4375]}
+      - {"e": [0.3406736800028, 0.5886382992278, 0.4218375426161], "gains": [1.7278655023275, 1, 1.3954146792561]}
+      - {"e": [0.42, 0.72, 0.52], "gains": [1.7142857142857, 1, 1.3846153846154]}
+    magenta: {"gains": [1.9230769230769, 1, 1.5384615384615], "raw": [0.728, 1, 0.91], "balanced": [1.4, 1, 1.4], "normalized": [1.0, 0.7142857142857, 1.0]}
+    cct_K: [6505.080591307478, 5002.097433751253, 2857.2896126647493]
+
+# Coordinates are [row, column], as required by the stated CFA phases.
+# Research true RGB: [0.1, 0.1, 0.1], [0.9, 0.9, 0.9], [0.9, 0.9, 0.9].
+# Research Malvar: [0.1, 0.2, 0.35], [0.8, 0.9, 1.05], [0.65, 0.8, 0.9].
+# Expected Malvar uses the paper's §7.2 convolution weights over 8.
+- id: "GTC-6"
+  source: "docs/research/03_raw_isp_and_color_science.md:750"
+  fn: isp/demosaic#demosaic
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    w_px: 7
+    h_px: 7
+    edge_px: 3
+    dark: 0.1
+    light: 0.9
+    positions_px: [[2, 2], [2, 3], [3, 3]]
+  expected:
+    - {"bilinear": [0.1, 0.3, 0.5], "malvar": [0.1, 0.2, 0.35], "green": 0.1}
+    - {"bilinear": [0.5, 0.9, 0.9], "malvar": [0.8, 0.9, 1.05], "green": 0.9}
+    - {"bilinear": [0.5, 0.7, 0.9], "malvar": [0.65, 0.8, 0.9], "green": 0.9}
+
+# The D65 white uses the exact §7.3 chromaticity.
+# The WB probe is exposure-normalized to the camera's D65 green response.
+- id: "GTC-7"
+  source: "docs/research/03_raw_isp_and_color_science.md:762"
+  fn: isp/colorMatrix#dngForwardMatrix
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    first_K: 2856
+    second_K: 6504
+    target_K: 4500
+    whiteXy: [0.3127, 0.329]
+    xyzToCamera: [[0.6722, -0.0635, -0.0963], [-0.4287, 1.246, 0.2028], [-0.0908, 0.2162, 0.5668]]
+    raw: [0.18, 0.3, 0.14]
+  expected:
+    weights: [0.348649122807, 0.651350877193]
+    asShotNeutral: [0.4441382011245, 1.0, 0.7052824366595]
+    gains: [2.2515514258131, 1.0, 1.4178716894418]
+    forward:
+      - [0.7657328668824, 0.0776009329409, 0.1208862001768]
+      - [0.2650454422903, 0.9174551433989, -0.1825005856892]
+      - [0.0138613025388, -0.245658131837, 1.0570068292983]
+    ccm:
+      - [1.9645734001598, -1.1199441628463, 0.1553707626865]
+      - [-0.2411384560087, 1.6737993113693, -0.4326608553606]
+      - [0.0138822144566, -0.5496763749884, 1.5357941605318]
+    varianceGain: [5.1379636464068, 3.0469473054681, 2.6610005366222]
+    camWb: [0.3825552975543, 0.2831790361441, 0.1873720512496]
+    linear: [0.4635253916042, 0.3006675299376, 0.1374187907778]
+    encoded: [0.7108018836539, 0.5844233827208, 0.4064291328561]
+    bytes: [181, 149, 104]
+
+# Vertices are in red-fastest order: 000, 100, 010, 110, 001, 101, 011, 111.
+# Research gray trilinear: [0.508750, 0.511250, 0.502500].
+# Research general trilinear: [0.683520, 0.425160, 0.235360], tetrahedral: [0.681000, 0.420000, 0.232000].
+# Expected values follow the weighted corners in §7.4.
+- id: "GTC-8"
+  source: "docs/research/03_raw_isp_and_color_science.md:787"
+  fn: isp/lut3d#sampleLut3d
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    corners: [[0, 0, 0], [0.95, 0.12, 0.04], [0.08, 0.88, 0.15], [0.98, 0.92, 0.1], [0.04, 0.1, 0.9], [0.92, 0.15, 0.88], [0.1, 0.92, 0.95], [1, 1, 1]]
+    points: [[0.5, 0.5, 0.5], [0.7, 0.4, 0.2]]
+  expected:
+    - {"trilinear": [0.50875, 0.51125, 0.5025], "tetrahedral": [0.5, 0.5, 0.5]}
+    - {"trilinear": [0.68352, 0.42516, 0.23536], "tetrahedral": [0.681, 0.42, 0.232]}

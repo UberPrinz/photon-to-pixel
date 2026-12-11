@@ -1,1 +1,58 @@
-[]
+# Research values (rounded): [-0.00025203, 0, 0.25001575, 1].
+- id: "GTC-1"
+  source: "docs/research/03_raw_isp_and_color_science.md:714"
+  fn: isp/blc#subtractBlackLevel
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    samples_DN: [508, 512, 4480, 16383]
+    black_DN: [512, 512, 512, 512]
+    white_DN: 16383
+  expected:
+    unclamped: [-0.0002520320081, 0.0, 0.2500157520005, 1.0]
+    clamped: [0, 0, 0.2500157520005, 1]
+
+- id: "GTC-2"
+  source: "docs/research/03_raw_isp_and_color_science.md:722"
+  fn: isp/dpc#repairDefect
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    thresholdAbs: 0.05
+    thresholdRel: 0.25
+    cases: [{"center": 0.95, "neighbors": [0.1, 0.1, 0.1, 0.4, 0.4, 0.7, 0.7, 0.7]}, {"center": 0.82, "neighbors": [0.1, 0.8, 0.1, 0.1, 0.1, 0.1, 0.8, 0.1]}]
+  expected:
+    - {"value": 0.4, "isHot": true, "isDead": false}
+    - {"value": 0.82, "isHot": false, "isDead": false}
+
+# Research prints u=0.400100, v=0.400133, gain=2.187941. Expected uses the §6.4 bilinear formula.
+- id: "GTC-3"
+  source: "docs/research/03_raw_isp_and_color_science.md:731"
+  fn: isp/lsc#meshGain
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    w_px: 4000
+    h_px: 3000
+    x_px: 100
+    y_px: 100
+    corners: [2.4, 2.1, 2.15, 1.9]
+  expected:
+    u: 0.4001000250063
+    v: 0.4001333777926
+    gain: 2.187941316773
+
+# Research prints [5.787918, 13.322913, 28.591957]. Expected uses the §6.5 GAT formula.
+- id: "GTC-4"
+  source: "docs/research/03_raw_isp_and_color_science.md:736"
+  fn: isp/gicAnscombe#anscombe
+  precision: float64
+  tol_abs: 5e-10
+  inputs:
+    alpha: 0.0025
+    sigma: 0.005
+    samples: [0.01, 0.1, 0.5]
+  expected:
+    - [5.7879184513951, 0.01]
+    - [13.3229125944742, 0.1]
+    - [28.5919569109916, 0.5]
