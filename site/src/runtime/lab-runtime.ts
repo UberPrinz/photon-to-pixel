@@ -76,6 +76,7 @@ const HANDOFF_KEY = 'ptp:labstate:v1';
 const HANDOFF_TTL_MS = 10 * 60 * 1000;
 const MAX_HANDOFF_BYTES = 32 * 1024;
 const MOUNT_TIMEOUT_MS = 5000;
+const CHUNK_RETRY_DELAY_MS = 2000;
 
 type MergeOverridesFn = (persisted: unknown, incoming: unknown) => Record<string, number>;
 let cachedMergeOverrides: MergeOverridesFn | null = null;
@@ -359,8 +360,22 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
   const pendingDeepLinkPresets = new Map<LabId, string>();
   const scheduler = new FrameScheduler(tier);
   const pixelClient = getPixelClient();
+  let disposed = false;
+
+  const hasValidHandoffFor = (labId: LabId): boolean => {
+    const entry = handoff[labId];
+    return Boolean(
+      entry
+      && typeof entry === 'object'
+      && entry.params
+      && typeof entry.params === 'object'
+      && !Array.isArray(entry.params)
+      && Object.keys(entry.params).length > 0,
+    );
+  };
 
   const clearFallbackUi = (inst: LabInstance) => {
+    delete inst.root.dataset.fallbackReason;
     const needsGl = inst.manifest?.engines.includes('gl') ?? false;
     const badge = inst.root.querySelector<HTMLElement>('[data-lab-badge]');
     if (badge) {
@@ -374,6 +389,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
   };
 
   const enterFallback = (inst: LabInstance, reason: FallbackReason) => {
+    inst.root.dataset.fallbackReason = reason;
     transition(inst, 'fallback', reason);
     const badge = inst.root.querySelector<HTMLElement>('[data-lab-badge]');
     if (badge) badge.textContent = t('lab.statusStatic');
@@ -639,6 +655,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     resetBtn?.addEventListener('pointerdown', stopTourNow);
     resetBtn?.addEventListener('focus', stopTourNow);
     resetBtn?.addEventListener('click', () => store.reset());
+    inst.root.dataset.controlsBound = 'true';
   };
 
   const applyDeepLinkPresetIfPending = (inst: LabInstance) => {
@@ -663,28 +680,32 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
 
     const run = async () => {
       transition(inst, 'loading', 'PRELOAD_WINDOW');
-      let mod: LabModule;
-      try {
-        mod = await loader();
-        // Pre-cache @ptp/physics mergeReferenceShotOverrides (already pulled in by lab chunk)
-        if (!cachedMergeOverrides) {
-          const phys = await import('@ptp/physics');
-          if (typeof phys.mergeReferenceShotOverrides === 'function') {
-            cachedMergeOverrides = phys.mergeReferenceShotOverrides as MergeOverridesFn;
+      let mod: LabModule | null = null;
+      while (!mod) {
+        if (disposed) return;
+        try {
+          mod = await loader();
+          // Pre-cache @ptp/physics mergeReferenceShotOverrides (already pulled in by lab chunk)
+          if (!cachedMergeOverrides) {
+            const phys = await import('@ptp/physics');
+            if (typeof phys.mergeReferenceShotOverrides === 'function') {
+              cachedMergeOverrides = phys.mergeReferenceShotOverrides as MergeOverridesFn;
+            }
           }
-        }
-      } catch (err) {
-        if (inst.retries < 1) {
-          inst.retries += 1;
-          inst.state = 'dormant';
-          inst.root.dataset.state = 'dormant';
-          setTimeout(() => { void loadLab(inst); }, 2000);
+        } catch (err) {
+          if (inst.retries < 1) {
+            inst.retries += 1;
+            logEvent({ level: 'warn', code: 'CHUNK_LOAD_RETRY', labId: inst.labId, context: { phase: 'module', attempt: inst.retries, err: String(err) } });
+            // Wait for retry inside this Promise so `initialReady` / `ptp:interactive` never fires before controls bind or terminal fallback
+            await new Promise<void>((resolve) => setTimeout(resolve, CHUNK_RETRY_DELAY_MS));
+            continue;
+          }
+          logEvent({ level: 'warn', code: 'CHUNK_LOAD', labId: inst.labId, context: { phase: 'module', err: String(err) } });
+          enterFallback(inst, 'CHUNK_LOAD');
           return;
         }
-        logEvent({ level: 'warn', code: 'CHUNK_LOAD', labId: inst.labId, context: { phase: 'module', err: String(err) } });
-        enterFallback(inst, 'CHUNK_LOAD');
-        return;
       }
+      if (disposed) return;
 
       inst.manifest = mod.manifest;
       if (!inst.store) {
@@ -719,22 +740,29 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
             return;
           }
         }
-        // P2-9: Wrap ensureShaderKernels() inside unified recoverable CHUNK_LOAD error boundary
-        try {
-          await ensureShaderKernels();
-        } catch (err) {
-          hub.release(inst.labId);
-          surface = null;
-          if (inst.retries < 1) {
-            inst.retries += 1;
-            inst.state = 'dormant';
-            inst.root.dataset.state = 'dormant';
-            setTimeout(() => { void loadLab(inst); }, 2000);
+        // P2-9 & P2-13: Wrap ensureShaderKernels() inside unified recoverable CHUNK_LOAD retry loop (blocks initialReady until settled)
+        let kernelsLoaded = false;
+        while (!kernelsLoaded) {
+          if (disposed) {
+            hub.release(inst.labId);
             return;
           }
-          logEvent({ level: 'warn', code: 'CHUNK_LOAD', labId: inst.labId, context: { phase: 'shader-kernels', err: String(err) } });
-          enterFallback(inst, 'CHUNK_LOAD');
-          return;
+          try {
+            await ensureShaderKernels();
+            kernelsLoaded = true;
+          } catch (err) {
+            if (inst.retries < 1) {
+              inst.retries += 1;
+              logEvent({ level: 'warn', code: 'CHUNK_LOAD_RETRY', labId: inst.labId, context: { phase: 'shader-kernels', attempt: inst.retries, err: String(err) } });
+              await new Promise<void>((resolve) => setTimeout(resolve, CHUNK_RETRY_DELAY_MS));
+              continue;
+            }
+            hub.release(inst.labId);
+            surface = null;
+            logEvent({ level: 'warn', code: 'CHUNK_LOAD', labId: inst.labId, context: { phase: 'shader-kernels', err: String(err) } });
+            enterFallback(inst, 'CHUNK_LOAD');
+            return;
+          }
         }
       }
       inst.surface = surface;
@@ -800,15 +828,21 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
           }
         },
         render: (frame) => {
+          if (!inst.view || inst.state !== 'active') return false;
+          const hasSurface = Boolean(inst.surface);
+          const presentBefore = hasSurface ? hub.getPresentCount(inst.labId) : 0;
           hub.setContextLab(inst.labId);
           try {
-            inst.view?.render(frame);
+            inst.view.render(frame);
           } catch (err) {
             logEvent({ level: 'error', code: 'LAB_EXCEPTION', labId: inst.labId, context: { phase: 'render', err: String(err) } });
             enterFallback(inst, 'LAB_EXCEPTION');
+            return false;
           } finally {
             hub.setContextLab(null);
           }
+          if (inst.state !== 'active') return false;
+          return hasSurface ? hub.getPresentCount(inst.labId) > presentBefore : true;
         },
         isActive: () => inst.state === 'active',
         onScaleChange: (scale) => {
@@ -960,7 +994,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
   }
 
   // Handle `#lab-…?preset=…` deep links on initial page load & hashchange
-  const handleDeepLink = (rawHash: string) => {
+  const handleDeepLink = (rawHash: string, isInitialLoad: boolean) => {
     const parsed = parseDeepLinkHash(rawHash);
     if (!parsed) return;
     const targetEl = document.getElementById(parsed.anchorId)
@@ -981,6 +1015,15 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     if (!inst) return;
 
     if (parsed.presetId) {
+      // REQ-05: On initial page load after a locale switch, valid sessionStorage handoff parameters
+      // take precedence over the URL's `?preset=` so user adjustments are never clobbered.
+      if (isInitialLoad && hasValidHandoffFor(labId)) {
+        if (!inst.manifest || !inst.store) {
+          inst.inViewport = true;
+          aboveTheFoldLoads.push(loadLab(inst));
+        }
+        return;
+      }
       pendingDeepLinkPresets.set(labId, parsed.presetId);
       if (inst.manifest && inst.store) {
         applyDeepLinkPresetIfPending(inst);
@@ -993,10 +1036,10 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
 
   if (typeof window !== 'undefined') {
     if (window.location.hash) {
-      handleDeepLink(window.location.hash);
+      handleDeepLink(window.location.hash, true);
     }
     window.addEventListener('hashchange', () => {
-      handleDeepLink(window.location.hash);
+      handleDeepLink(window.location.hash, false);
     });
   }
 
@@ -1044,6 +1087,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
       };
     },
     disposeAll() {
+      disposed = true;
       unsubWorkerFailed();
       unsubWorkerDone();
       preloadObserver?.disconnect();

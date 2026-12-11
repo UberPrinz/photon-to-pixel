@@ -239,55 +239,169 @@ void main() {
     const pngLight = await airyCanvas.screenshot({ type: 'png' });
     expect(Buffer.compare(pngDark, pngLight)).not.toBe(0);
 
+    // P1-2 (R2): Scroll BACK to the evicted 1st GL lab (`ch2.raytrace-double-gauss`) ->
+    // MUST acquire a fresh non-lost WebGL2 context on the swapped DOM canvas, render non-empty pixels, and log 0 LAB_EXCEPTION!
+    const lab1 = page.locator('[data-lab-id="ch2.raytrace-double-gauss"]');
+    await lab1.scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      () => (document.querySelector('[data-lab-id="ch2.raytrace-double-gauss"]') as HTMLElement)?.dataset.state === 'active',
+      { timeout: 10000 },
+    );
+    await page.waitForTimeout(200);
+
+    const revisitStats = await page.evaluate(() => ({
+      stats: window.__ptp?.stats(),
+      ptpErrors: window.__ptp?.errors() ?? [],
+      state: (document.querySelector('[data-lab-id="ch2.raytrace-double-gauss"]') as HTMLElement)?.dataset.state,
+    }));
+    expect(revisitStats.state).toBe('active');
+    expect(revisitStats.stats?.strategy).toBe('dedicated-gl');
+    expect(revisitStats.stats?.contexts).toBeLessThanOrEqual(3);
+    expect(revisitStats.ptpErrors).toEqual([]);
+
+    const lab1Canvas = lab1.locator('[data-lab-canvas]');
+    const pngLab1Light = await lab1Canvas.screenshot({ type: 'png' });
+    expect(pngLab1Light.byteLength).toBeGreaterThan(1500);
+    await page.locator('[data-theme-toggle]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.waitForTimeout(150);
+    const pngLab1Dark = await lab1Canvas.screenshot({ type: 'png' });
+    expect(Buffer.compare(pngLab1Light, pngLab1Dark)).not.toBe(0);
+
     expect(errors).toEqual([]);
     await ctx.close();
-  }, 45000);
+  }, 60000);
 
-  it('verifies Strategy B real Metal alternating vs isolated rendering pixel-exact parity (P2-24)', async () => {
-    // Capture ch7.ccm-noise rendered in isolation vs after alternating with ch7.demosaic-arena (UNPACK_ALIGNMENT=1) + ch7.lut-isp-pipeline (3D LUT)
-    const sampleCanvasPng = async (alternateFirst: boolean) => {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  it('verifies Strategy B real Metal bidirectional A->B->A->B alternating vs isolated rendering pixel-exact parity for BOTH A and B (P2-19)', async () => {
+    const LAB_A = 'ch7.demosaic-arena'; // UNPACK_ALIGNMENT=1, R8 raw + RGBA8 HA textures
+    const LAB_B = 'ch7.lut-isp-pipeline'; // UNPACK_ALIGNMENT=4, 8-pass RGBA16F FBOs + R32F RAW + RGBA32F LSC + 33^3 RGB32F 3D LUT
+    const VIEWPORT = { width: 1440, height: 900 };
+
+    const captureCanvasPixels = (page: Page, labId: string) =>
+      page.evaluate((id) => {
+        const c = document.querySelector<HTMLCanvasElement>(`[data-lab-id="${id}"] [data-lab-canvas]`)!;
+        const ctx2d = c.getContext('2d')!;
+        const data = ctx2d.getImageData(0, 0, c.width, c.height).data;
+        let nonZero = 0;
+        for (let i = 3; i < data.length; i += 16) if (data[i]! > 0) nonZero += 1;
+        return { width: c.width, height: c.height, nonZero, pixels: Array.from(data) };
+      }, labId);
+
+    const captureIsolated = async (labId: string, waitWorker: boolean) => {
+      const ctx = await browser.newContext({ viewport: VIEWPORT });
       const page = await ctx.newPage();
       await page.goto(`${baseUrl}/ch07-color-reconstruction/`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => Boolean(window.__ptp));
-      if (alternateFirst) {
-        for (const other of ['ch7.demosaic-arena', 'ch7.lut-isp-pipeline']) {
-          const el = page.locator(`[data-lab-id="${other}"]`);
-          await el.scrollIntoViewIfNeeded();
-          await page.waitForFunction(
-            (id) => (document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.state === 'active',
-            other,
-            { timeout: 10000 },
-          );
-          await page.waitForTimeout(160);
-        }
-      }
-      const ccm = page.locator('[data-lab-id="ch7.ccm-noise"]');
-      await ccm.scrollIntoViewIfNeeded();
+      const loc = page.locator(`[data-lab-id="${labId}"]`);
+      await loc.scrollIntoViewIfNeeded();
       await page.waitForFunction(
-        () => (document.querySelector('[data-lab-id="ch7.ccm-noise"]') as HTMLElement)?.dataset.state === 'active',
+        (id) => (document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.state === 'active',
+        labId,
         { timeout: 10000 },
       );
-      await page.waitForTimeout(180);
-      const data = await page.evaluate(() => {
-        const c = document.querySelector<HTMLCanvasElement>('[data-lab-id="ch7.ccm-noise"] [data-lab-canvas]')!;
-        const ctx2d = c.getContext('2d')!;
-        return Array.from(ctx2d.getImageData(0, 0, c.width, c.height).data);
-      });
+      if (waitWorker) {
+        await page.waitForFunction(
+          (id) => Number((document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.workerDone ?? '0') >= 1,
+          labId,
+          { timeout: 10000 },
+        );
+      }
+      await page.waitForTimeout(200);
+      const snap = await captureCanvasPixels(page, labId);
       await ctx.close();
-      return data;
+      return snap;
     };
 
-    const isolated = await sampleCanvasPng(false);
-    const alternated = await sampleCanvasPng(true);
-    expect(isolated.length).toBe(alternated.length);
-    let maxDiff = 0;
-    for (let i = 0; i < isolated.length; i += 1) {
-      const d = Math.abs(isolated[i]! - alternated[i]!);
-      if (d > maxDiff) maxDiff = d;
-    }
-    expect(maxDiff).toBe(0);
-  }, 45000);
+    const isoA = await captureIsolated(LAB_A, true);
+    const isoB = await captureIsolated(LAB_B, false);
+    expect(isoA.nonZero).toBeGreaterThan(500);
+    expect(isoB.nonZero).toBeGreaterThan(500);
+
+    // Same page sharing 1 Strategy B WebGL2 host context: force multiple real A -> B -> A -> B interleaved draws!
+    const ctxAlt = await browser.newContext({ viewport: VIEWPORT });
+    const pageAlt = await ctxAlt.newPage();
+    const errors = attachErrors(pageAlt);
+    await pageAlt.goto(`${baseUrl}/ch07-color-reconstruction/`, { waitUntil: 'networkidle' });
+    await pageAlt.waitForFunction(() => Boolean(window.__ptp));
+
+    const triggerDrawA = async () => {
+      const locA = pageAlt.locator(`[data-lab-id="${LAB_A}"]`);
+      await locA.scrollIntoViewIfNeeded();
+      await pageAlt.waitForFunction(
+        (id) => (document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.state === 'active',
+        LAB_A,
+        { timeout: 10000 },
+      );
+      await pageAlt.waitForFunction(
+        (id) => Number((document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.workerDone ?? '0') >= 1,
+        LAB_A,
+        { timeout: 10000 },
+      );
+      const beforeFrames = Number(await locA.getAttribute('data-render-frames') ?? '0');
+      // Nudge splitPos and return to default 0.48 so A genuinely renders on the shared host context
+      await locA.locator('input[data-param="splitPos"]').fill('0.6');
+      await locA.locator('input[data-param="splitPos"]').dispatchEvent('input');
+      await pageAlt.waitForTimeout(60);
+      await locA.locator('input[data-param="splitPos"]').fill('0.48');
+      await locA.locator('input[data-param="splitPos"]').dispatchEvent('input');
+      await pageAlt.waitForFunction(
+        ({ id, prev }) => Number((document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.renderFrames ?? '0') > prev,
+        { id: LAB_A, prev: beforeFrames },
+        { timeout: 5000 },
+      );
+      await pageAlt.waitForTimeout(160);
+    };
+
+    const triggerDrawB = async () => {
+      const locB = pageAlt.locator(`[data-lab-id="${LAB_B}"]`);
+      await locB.scrollIntoViewIfNeeded();
+      await pageAlt.waitForFunction(
+        (id) => (document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.state === 'active',
+        LAB_B,
+        { timeout: 10000 },
+      );
+      const beforeFrames = Number(await locB.getAttribute('data-render-frames') ?? '0');
+      // Toggle stage 7 -> 8 so B runs full 8-pass FBO + 3D LUT on the shared host context
+      await locB.locator('input[data-param="stage"]').fill('7');
+      await locB.locator('input[data-param="stage"]').dispatchEvent('input');
+      await pageAlt.waitForTimeout(60);
+      await locB.locator('input[data-param="stage"]').fill('8');
+      await locB.locator('input[data-param="stage"]').dispatchEvent('input');
+      await pageAlt.waitForFunction(
+        ({ id, prev }) => Number((document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.renderFrames ?? '0') > prev,
+        { id: LAB_B, prev: beforeFrames },
+        { timeout: 5000 },
+      );
+      await pageAlt.waitForTimeout(160);
+    };
+
+    // Execute A -> B -> A -> B interleaved rendering
+    await triggerDrawA();
+    await triggerDrawB();
+    await triggerDrawA();
+    const altA = await captureCanvasPixels(pageAlt, LAB_A);
+    await triggerDrawB();
+    const altB = await captureCanvasPixels(pageAlt, LAB_B);
+
+    const statsAlt = await pageAlt.evaluate(() => window.__ptp?.stats());
+    expect(statsAlt?.strategy).toBe('shared-2d');
+    expect(statsAlt?.contexts).toBe(1);
+    expect(errors).toEqual([]);
+    await ctxAlt.close();
+
+    const maxPixelDiff = (a: number[], b: number[]) => {
+      expect(a.length).toBe(b.length);
+      let maxDiff = 0;
+      for (let i = 0; i < a.length; i += 1) {
+        const d = Math.abs(a[i]! - b[i]!);
+        if (d > maxDiff) maxDiff = d;
+      }
+      return maxDiff;
+    };
+
+    expect(maxPixelDiff(isoA.pixels, altA.pixels), 'Lab A (demosaic) alternating vs isolated maxDiff').toBe(0);
+    expect(maxPixelDiff(isoB.pixels, altB.pixels), 'Lab B (lut-isp) alternating vs isolated maxDiff').toBe(0);
+  }, 60000);
 
   it('verifies L7.4 unified RAW GPU-CPU probe parity (border, hot pixel, tetrahedral & trilinear) and 1024x768 + 33^3 LUT (P1-2 & P1-3)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -351,7 +465,64 @@ void main() {
 
     expect(errors).toEqual([]);
     await ctx.close();
-  }, 45000);
+
+    // P1-1 (R2): Mobile lite initial DRS scale=0.75 (768x576) at probe (0.50, 0.86) ->
+    // visible DOM readouts (RAW/WB/Output) MUST share the EXACT active 768x576 green Bayer phase (384,495) with GPU,
+    // NEVER the 1024x768 red Bayer phase (512,660)!
+    const mCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+      hasTouch: true,
+      isMobile: true,
+    });
+    const mPage = await mCtx.newPage();
+    const mErrors = attachErrors(mPage);
+    await mPage.goto(`${baseUrl}/ch07-color-reconstruction/`, { waitUntil: 'networkidle' });
+    await mPage.waitForFunction(() => Boolean(window.__ptp));
+    const mL74 = mPage.locator('[data-lab-id="ch7.lut-isp-pipeline"]');
+    await mL74.scrollIntoViewIfNeeded();
+    await mPage.waitForFunction(
+      () => (document.querySelector('[data-lab-id="ch7.lut-isp-pipeline"]') as HTMLElement)?.dataset.state === 'active',
+      { timeout: 10000 },
+    );
+    await mPage.waitForTimeout(180);
+
+    await mL74.locator('input[data-param="stage"]').fill('4');
+    await mL74.locator('input[data-param="stage"]').dispatchEvent('input');
+    await mL74.locator('input[data-param="probeX"]').fill('0.5');
+    await mL74.locator('input[data-param="probeX"]').dispatchEvent('input');
+    await mL74.locator('input[data-param="probeY"]').fill('0.86');
+    await mL74.locator('input[data-param="probeY"]').dispatchEvent('input');
+    await mPage.waitForTimeout(260);
+
+    const mobileProbe = await mPage.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-lab-id="ch7.lut-isp-pipeline"]')!;
+      return {
+        scale: Number(el.dataset.drsScale ?? '0'),
+        pipeW: Number(el.dataset.ispPipeWidth ?? '0'),
+        pipeH: Number(el.dataset.ispPipeHeight ?? '0'),
+        probePixel: el.dataset.probePixel ?? '',
+        probePhase: el.dataset.probePhase ?? '',
+        gpuDelta: Number(el.dataset.probeGpuDelta ?? '999'),
+        gpuVal: Number(el.dataset.probeGpuValue ?? '0'),
+        cpuVal: Number(el.dataset.probeCpuValue ?? '0'),
+        wbReadout: el.querySelector('[data-readout-id="wbLinear"]')?.textContent?.trim() ?? '',
+        rawReadout: el.querySelector('[data-readout-id="raw_DN"]')?.textContent?.trim() ?? '',
+      };
+    });
+    expect(mobileProbe.scale).toBe(0.75);
+    expect(mobileProbe.pipeW).toBe(768);
+    expect(mobileProbe.pipeH).toBe(576);
+    // At 768x576, (0.50, 0.86) maps to (384, 495) -> odd y, even x -> phase 2 (Gb green), NOT (512, 660) phase 0 (R)!
+    expect(mobileProbe.probePixel).toBe('384,495');
+    expect(mobileProbe.probePhase).toBe('2');
+    expect(mobileProbe.gpuDelta).toBeLessThan(0.01);
+    // Visible DOM wbLinear readout MUST strictly match the GPU stage-4 WB value at (384,495)!
+    expect(Math.abs(Number(mobileProbe.wbReadout) - mobileProbe.gpuVal)).toBeLessThan(0.01);
+    expect(Math.abs(Number(mobileProbe.wbReadout) - mobileProbe.cpuVal)).toBeLessThan(0.001);
+    expect(mErrors).toEqual([]);
+    await mCtx.close();
+  }, 60000);
 
   it('repaints mounted Canvas2D & WebGL labs on the same frame when switching theme (P1-4)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -591,12 +762,43 @@ void main() {
     ]);
     expect(page.url()).toContain('/en/references/#ref-malvar2004');
 
-    // 3. P2-15b: Deep link `#lab-ch2-airy-mtf?preset=diffraction-f22` mounts lab & activates preset automatically!
+    // 3. P2-15b + P1-3 (R2): Deep link `#lab-ch2-airy-mtf?preset=diffraction-f22` activates f/22 on direct open,
+    //    AND after user changes aperture to f/8 and switches locale, handoff wins over URL `?preset=` so f/8 is preserved!
     await page.goto(`${baseUrl}/ch02-lens-optics/#lab-ch2-airy-mtf?preset=diffraction-f22`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => {
       const el = document.querySelector('[data-lab-id="ch2.airy-mtf"] input[data-param="fNumber"]') as HTMLInputElement | null;
       return el?.value === '22';
     }, { timeout: 10000 });
+
+    const airySlider = page.locator('[data-lab-id="ch2.airy-mtf"] input[data-param="fNumber"]');
+    await airySlider.fill('8');
+    await airySlider.dispatchEvent('input');
+    expect(await airySlider.inputValue()).toBe('8');
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      page.locator('[data-locale-switch]').click(),
+    ]);
+    expect(page.url()).toContain('/en/ch02-lens-optics/#lab-ch2-airy-mtf?preset=diffraction-f22');
+    await page.waitForFunction(
+      () => (document.querySelector('[data-lab-id="ch2.airy-mtf"]') as HTMLElement)?.dataset.state === 'active',
+      { timeout: 10000 },
+    );
+    await page.waitForTimeout(160);
+    expect(await page.locator('[data-lab-id="ch2.airy-mtf"] input[data-param="fNumber"]').inputValue()).toBe('8');
+
+    // Direct open in a fresh context (no sessionStorage handoff) MUST still activate `?preset=diffraction-f22`!
+    const directCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const directPage = await directCtx.newPage();
+    await directPage.goto(`${baseUrl}/en/ch02-lens-optics/#lab-ch2-airy-mtf?preset=diffraction-f22`, { waitUntil: 'networkidle' });
+    await directPage.waitForFunction(() => {
+      const el = document.querySelector('[data-lab-id="ch2.airy-mtf"] input[data-param="fNumber"]') as HTMLInputElement | null;
+      return el?.value === '22';
+    }, { timeout: 10000 });
+    await directCtx.close();
+
+    // Return to zh Ch.2 for <Deep> and <Cite> checks below
+    await page.goto(`${baseUrl}/ch02-lens-optics/`, { waitUntil: 'networkidle' });
 
     // 4. P2-16: <Deep> mouse & Enter expand < 100ms + <Cite> jump & back-link roundtrip
     const expandMs = await page.evaluate(() => {
@@ -744,6 +946,50 @@ void main() {
     expect(afterR).not.toBe(beforeR);
 
     expect(errors).toEqual([]);
+    await ctx.close();
+  }, 30000);
+
+  it('defers ptp:interactive until first-fold lab chunk retry resolves with bound controls (P2-13)', async () => {
+    // Use a tall viewport so the first lab on Ch.1 is guaranteed above-the-fold on initial load
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1800 } });
+    const page = await ctx.newPage();
+    let abortedOnce = false;
+
+    // Intercept the first dynamic lab chunk request (`/_astro/(manifest|view).*.js`) and fail attempt 1 once
+    await page.route('**/_astro/*.js', async (route) => {
+      const url = route.request().url();
+      if (!abortedOnce && /\/_astro\/(manifest|view)\.[^/]+\.js$/.test(url)) {
+        abortedOnce = true;
+        await route.abort('failed');
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto(`${baseUrl}/ch01-light-vision/`, { waitUntil: 'domcontentloaded' });
+    // Wait until attempt 1 has failed, verify ptp:interactive has NOT fired prematurely while lab is still loading!
+    await page.waitForTimeout(450);
+    expect(abortedOnce).toBe(true);
+    const premature = await page.evaluate(() => ({
+      marks: performance.getEntriesByName('ptp:interactive').length,
+      state: (document.querySelector('[data-lab-id="ch1.blackbody-spectrum"]') as HTMLElement)?.dataset.state ?? '',
+    }));
+    expect(premature.marks, 'ptp:interactive must NOT fire while chunk retry is still pending').toBe(0);
+    expect(premature.state).toBe('loading');
+
+    // After the 2s inline retry completes, ptp:interactive fires AND the above-the-fold lab is active with bound controls!
+    await page.waitForFunction(() => performance.getEntriesByName('ptp:interactive').length > 0, { timeout: 10000 });
+    const readyState = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-lab-id="ch1.blackbody-spectrum"]')!;
+      return {
+        state: el.dataset.state,
+        controlsBound: el.dataset.controlsBound,
+        markMs: performance.getEntriesByName('ptp:interactive')[0]?.startTime ?? 0,
+      };
+    });
+    expect(readyState.state).toBe('active');
+    expect(readyState.controlsBound).toBe('true');
+    expect(readyState.markMs).toBeGreaterThanOrEqual(1900);
     await ctx.close();
   }, 30000);
 });

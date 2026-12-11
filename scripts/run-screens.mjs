@@ -232,19 +232,30 @@ try {
       }
       await ctx1x.close();
 
-      // 4x (2x DPR = 4x pixel area) full 22-page matrix + guard-band verification (top fold + first lab/hero)
+      // 4x (2x DPR = 4x pixel area) first-lab viewport matrix (22 pages x 2 viewports x 2 themes = 88 captures)
+      // with real canvas edge guard-band pixel alpha/bleed checks, text/corner overlap checks & 4x error assertions
       const ctx4x = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         deviceScaleFactor: 2,
       });
       await ctx4x.addInitScript((t) => { localStorage.setItem('ptp:theme', t); }, theme);
       const page4x = await ctx4x.newPage();
+      const page4xErrors = [];
+      page4x.on('pageerror', (e) => page4xErrors.push(`pageerror: ${e.message}`));
+      page4x.on('console', (msg) => {
+        if (msg.type() === 'error') page4xErrors.push(`console.error: ${msg.text()}`);
+      });
 
       for (const r of ROUTES) {
-        await page4x.goto(`http://127.0.0.1:${port}${r.url}`, { waitUntil: 'networkidle' });
+        page4xErrors.length = 0;
+        const resp4x = await page4x.goto(`http://127.0.0.1:${port}${r.url}`, { waitUntil: 'networkidle' });
+        if (resp4x?.status() !== 200) {
+          errors.push(`${r.name} ${vp.tag} ${theme} 4x: HTTP ${resp4x?.status()}`);
+          continue;
+        }
         await page4x.waitForFunction(() => Boolean(window.__ptp));
 
-        // Scroll to the first lab if present so 4x matrix checks rendered controls, readouts & canvas guard band
+        // Scroll to the first lab if present so 4x viewport checks rendered controls, readouts & canvas guard band
         const firstLab = page4x.locator('[data-lab-id]').first();
         if ((await firstLab.count()) > 0) {
           await firstLab.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -259,13 +270,13 @@ try {
               { timeout: 10000 },
             );
           }
-          await page4x.waitForTimeout(120);
+          await page4x.waitForTimeout(140);
         } else {
           await page4x.waitForTimeout(80);
         }
 
-        // Guard-band checks at 4x: viewport horizontal containment, safe inset margin, zero text clip
-        const guard = await page4x.evaluate(() => {
+        // Guard-band checks at 4x: viewport containment, canvas perimeter alpha/bleed, card text & corner overlaps, zero clip
+        const guard = await page4x.evaluate((curTheme) => {
           const vw = window.innerWidth;
           const overflowX = document.documentElement.scrollWidth > vw + 1;
           const guardViolations = [];
@@ -276,6 +287,105 @@ try {
               guardViolations.push(`${el.className.split(' ')[0]} clipped (${rect.left.toFixed(0)}..${rect.right.toFixed(0)} vs ${vw})`);
             }
           }
+
+          // Real pixel alpha/bleed & stage containment inspection on active 4x canvases
+          const bleedViolations = [];
+          for (const lab of document.querySelectorAll('[data-lab-id]')) {
+            const state = lab.dataset.state;
+            if (state !== 'active' && state !== 'ready') continue;
+            const stage = lab.querySelector('.ptp-lab-stage');
+            const stageRect = stage?.getBoundingClientRect();
+            const isPaper = lab.dataset.surfaceKind === 'paper';
+
+            for (const c of lab.querySelectorAll('canvas[data-lab-canvas], canvas[data-lab-c2d]')) {
+              const rect = c.getBoundingClientRect();
+              if (rect.width <= 2 || rect.height <= 2 || c.width <= 4 || c.height <= 4) continue;
+              if (stageRect && (rect.left < stageRect.left - 1.5 || rect.right > stageRect.right + 1.5 || rect.top < stageRect.top - 1.5 || rect.bottom > stageRect.bottom + 1.5)) {
+                bleedViolations.push(`${lab.dataset.labId} canvas overflows stage box`);
+              }
+              const ctx2d = c.getContext('2d');
+              if (!ctx2d) continue;
+              const img = ctx2d.getImageData(0, 0, c.width, c.height).data;
+              const isIsoGl = c.dataset.isoGl === 'true';
+
+              // Inspect 2px outer guard-band perimeter pixels
+              let borderAlphaBleed = 0;
+              let lightWhiteHalo = 0;
+              const checkPixel = (x, y) => {
+                const off = (y * c.width + x) * 4;
+                const rCh = img[off];
+                const gCh = img[off + 1];
+                const bCh = img[off + 2];
+                const aCh = img[off + 3];
+                if (isIsoGl && aCh > 4) {
+                  borderAlphaBleed += 1;
+                }
+                // In Light mode on paper-overlaid GL canvases, flag translucent white halo artifacts on edges
+                if (curTheme === 'light' && isPaper && c.hasAttribute('data-lab-canvas') && aCh > 6 && aCh < 245 && rCh > 245 && gCh > 245 && bCh > 245) {
+                  lightWhiteHalo += 1;
+                }
+              };
+              const band = 2;
+              for (let x = 0; x < c.width; x += 2) {
+                for (let y = 0; y < band; y += 1) {
+                  checkPixel(x, y);
+                  checkPixel(x, c.height - 1 - y);
+                }
+              }
+              for (let y = band; y < c.height - band; y += 2) {
+                for (let x = 0; x < band; x += 1) {
+                  checkPixel(x, y);
+                  checkPixel(c.width - 1 - x, y);
+                }
+              }
+              if (borderAlphaBleed > 0) {
+                bleedViolations.push(`${lab.dataset.labId} isoGl perimeter alpha bleed (${borderAlphaBleed} px)`);
+              }
+              if (lightWhiteHalo > 8) {
+                bleedViolations.push(`${lab.dataset.labId} Light paper edge white halo (${lightWhiteHalo} px)`);
+              }
+            }
+          }
+
+          // Card text & corner annotation mutual non-overlap checks at 4x
+          const overlaps = [];
+          const checkGroup = (nodes, scope) => {
+            const rects = Array.from(nodes)
+              .map((n) => ({ label: n.textContent?.trim().slice(0, 18) ?? '', r: n.getBoundingClientRect() }))
+              .filter((x) => x.r.width > 2 && x.r.height > 2);
+            for (let i = 0; i < rects.length; i += 1) {
+              for (let j = i + 1; j < rects.length; j += 1) {
+                const a = rects[i].r;
+                const b = rects[j].r;
+                const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (ix > 2 && iy > 2) {
+                  overlaps.push(`${scope}: ${rects[i].label} <> ${rects[j].label}`);
+                }
+              }
+            }
+          };
+          checkGroup(document.querySelectorAll('.ptp-topbar-nav > a, .ptp-topbar-nav > button'), 'topbar');
+          for (const strip of document.querySelectorAll('.ptp-readouts')) {
+            checkGroup(strip.querySelectorAll('.ptp-readout'), 'readouts');
+            for (const item of strip.querySelectorAll('.ptp-readout')) {
+              checkGroup(item.querySelectorAll('.ptp-readout-label, .ptp-readout-val'), 'readout-item');
+            }
+          }
+          for (const head of document.querySelectorAll('.ptp-lab-head')) {
+            checkGroup(head.querySelectorAll('.ptp-lab-title-group, .ptp-lab-meta'), 'lab-head');
+            checkGroup(head.querySelectorAll('.ptp-lab-code, .ptp-lab-title'), 'lab-title');
+          }
+          for (const ch of document.querySelectorAll('.ptp-control-head')) {
+            checkGroup(ch.querySelectorAll('.ptp-control-label, .ptp-control-value'), 'control-head');
+          }
+          for (const pl of document.querySelectorAll('.ptp-presets-list')) {
+            checkGroup(pl.querySelectorAll('.ptp-btn'), 'presets');
+          }
+          for (const corners of document.querySelectorAll('.iso-plate-corners')) {
+            checkGroup(corners.querySelectorAll('.iso-plate-corner'), 'iso-corners');
+          }
+
           const fitClips = [];
           for (const el of document.querySelectorAll('[data-fit]')) {
             const rect = el.getBoundingClientRect();
@@ -284,13 +394,25 @@ try {
               fitClips.push(el.textContent?.trim().slice(0, 20) ?? '');
             }
           }
-          return { overflowX, guardViolations, fitClips, dpr: window.devicePixelRatio };
-        });
+          return {
+            overflowX,
+            guardViolations,
+            bleedViolations,
+            overlaps,
+            fitClips,
+            dpr: window.devicePixelRatio,
+            ptpErrors: window.__ptp?.errors().length ?? 0,
+          };
+        }, theme);
 
         if (guard.dpr < 2) errors.push(`${r.name} ${vp.tag} ${theme} 4x: DPR=${guard.dpr} < 2`);
         if (guard.overflowX) errors.push(`${r.name} ${vp.tag} ${theme} 4x: horizontal overflow`);
         if (guard.guardViolations.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: guard-band violation: ${guard.guardViolations.join('; ')}`);
+        if (guard.bleedViolations.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: pixel guard-band bleed: ${guard.bleedViolations.join('; ')}`);
+        if (guard.overlaps.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: text/corner overlap: ${guard.overlaps.join('; ')}`);
         if (guard.fitClips.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: [data-fit] clip: ${guard.fitClips.join(', ')}`);
+        if (guard.ptpErrors > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: ${guard.ptpErrors} __ptp errors`);
+        if (page4xErrors.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: console/page errors: ${page4xErrors.join('; ')}`);
 
         const shot4xPath = path.join(OUT_DIR, `${r.name}-${vp.tag}-${theme}-4x.png`);
         await page4x.screenshot({ path: shot4xPath, fullPage: false });
@@ -306,8 +428,14 @@ try {
     });
     await hdCtx.addInitScript((t) => { localStorage.setItem('ptp:theme', t); }, theme);
     const hdPage = await hdCtx.newPage();
+    const hdErrors = [];
+    hdPage.on('pageerror', (e) => hdErrors.push(`pageerror: ${e.message}`));
+    hdPage.on('console', (msg) => {
+      if (msg.type() === 'error') hdErrors.push(`console.error: ${msg.text()}`);
+    });
     let currentRoute = '';
     for (const c of CLOSEUPS) {
+      hdErrors.length = 0;
       const route = ROUTES.find((r) => r.name === c.routeName);
       if (!route) continue;
       if (currentRoute !== route.url) {
@@ -329,6 +457,9 @@ try {
         );
       }
       await hdPage.waitForTimeout(220);
+      if (hdErrors.length > 0) {
+        errors.push(`closeup ${c.tag} ${theme} 4x: console/page errors: ${hdErrors.join('; ')}`);
+      }
       const outPath = path.join(OUT_DIR, `closeup-${c.tag}-${theme}-4x.png`);
       await loc.screenshot({ path: outPath });
       total4xCloseups += 1;
@@ -341,10 +472,10 @@ try {
 }
 
 console.log(
-  `[test:screens] Captured ${total1x} 1x full-page + ${total4xMatrix} 4x full-matrix (22 pages x 2 viewports x 2 themes) + ${total4xCloseups} 4x hero closeups.`,
+  `[test:screens] Captured ${total1x} 1x full-page + ${total4xMatrix} 4x first-lab viewport (22 pages x 1440/390 x Dark/Light) + ${total4xCloseups} 4x core-lab/hero closeups = ${total1x + total4xMatrix + total4xCloseups} PNGs.`,
 );
 if (errors.length > 0) {
   for (const e of errors) console.error(`[test:screens] FAIL ${e}`);
   process.exit(1);
 }
-console.log('[test:screens] PASS — full 22-page x Dark/Light x 1440/390 x 1x/4x matrix + guard-band verified with 0 errors.');
+console.log('[test:screens] PASS — 1x full-page + 4x first-lab viewport + 4x core-lab closeups verified with pixel guard-band, text/corner non-overlap & 0 console/page errors.');

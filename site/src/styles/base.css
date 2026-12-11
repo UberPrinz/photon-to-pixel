@@ -265,8 +265,10 @@ canvas {
   width: 100%;
 }
 
-.ptp-lab-stage canvas,
+.ptp-lab-stage > canvas,
 .ptp-lab-pane > canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -307,7 +309,8 @@ canvas {
     grid-template-columns: 1fr;
   }
   .ptp-lab-pane {
-    min-height: 240px;
+    width: 100%;
+    min-height: 220px;
     aspect-ratio: 16 / 10;
   }
   .ptp-lab-pane--iso {

@@ -110,15 +110,24 @@ export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
       key: 'airy-lut-1d',
       width: AIRY_LUT_SIZE,
       height: 1,
-      format: 'r16f',
-      recipe: (gl, tex) => {
+      format: 'r32f',
+      recipe: (gl, tex, eff) => {
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, AIRY_LUT_SIZE, 1, 0, gl.RED, gl.FLOAT, airyLutData);
+        if (eff === 'r32f') {
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, AIRY_LUT_SIZE, 1, 0, gl.RED, gl.FLOAT, airyLutData);
+        } else {
+          const u8 = new Uint8Array(airyLutData.length);
+          for (let i = 0; i < airyLutData.length; i += 1) {
+            u8[i] = Math.max(0, Math.min(255, Math.round(airyLutData[i]! * 255)));
+          }
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, AIRY_LUT_SIZE, 1, 0, gl.RED, gl.UNSIGNED_BYTE, u8);
+        }
         gl.bindTexture(gl.TEXTURE_2D, null);
       },
     });

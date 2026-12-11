@@ -3,6 +3,10 @@ import { createServer, type Server } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
+import type { LabId, ParamSpec, ParamValue } from '@ptp/lab-contract';
+import { LAB_MANIFESTS } from '../../site/src/labs/manifests';
+import { resolveI18nReadout } from '../../site/src/runtime/lab-store';
+import { zh } from '../../site/src/i18n/zh';
 
 const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, 'dist');
@@ -485,4 +489,165 @@ describe('M5 Release Matrix E2E (Spec §8 Complete L2 Gate)', () => {
     expect(errors).toEqual([]);
     await context.close();
   }, 30000);
+
+  it('verifies all 30 labs render non-blank first-frame visuals, match exact format(derive) readouts, and mutate pixels/SVG geometry on preset switch (P2-12)', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const { errors } = attachErrorCollectors(page);
+
+    const formatExpectedReadouts = (labId: LabId, paramOverride: Record<string, ParamValue> = {}) => {
+      const m = LAB_MANIFESTS[labId];
+      const base: Record<string, ParamValue> = {};
+      for (const [k, spec] of Object.entries(m.params) as [string, ParamSpec][]) {
+        base[k] = spec.default;
+      }
+      const merged = { ...base, ...paramOverride };
+      const out = m.derive(merged) as Record<string, unknown>;
+      const map: Record<string, string> = {};
+      for (const r of m.readouts) {
+        map[r.id] = resolveI18nReadout(r.format(out[r.id] as never), (k) => zh[k as keyof typeof zh] ?? k);
+      }
+      return { map, merged, defaults: base };
+    };
+
+    const sampleVisualFingerprint = (labId: LabId) =>
+      page.evaluate((id) => {
+        const root = document.querySelector<HTMLElement>(`[data-lab-id="${id}"]`)!;
+        const readouts: Record<string, string> = {};
+        for (const el of root.querySelectorAll<HTMLElement>('[data-readout-id]')) {
+          readouts[el.dataset.readoutId!] = el.textContent?.trim() ?? '';
+        }
+        let nonBlankCanvasPixels = 0;
+        let canvasHash = 2166136261;
+        const canvases = Array.from(root.querySelectorAll<HTMLCanvasElement>('canvas[data-lab-canvas], canvas[data-lab-c2d]'));
+        for (const c of canvases) {
+          if (c.width <= 0 || c.height <= 0) continue;
+          const ctx2d = c.getContext('2d');
+          if (!ctx2d) continue;
+          const data = ctx2d.getImageData(0, 0, c.width, c.height).data;
+          // Sample dense stride across entire canvas so any blank render is caught
+          const stride = Math.max(4, Math.floor(data.length / 4096) * 4);
+          for (let i = 0; i < data.length; i += stride) {
+            const r = data[i]!;
+            const g = data[i + 1]!;
+            const b = data[i + 2]!;
+            const a = data[i + 3]!;
+            if (a > 0 && (r > 0 || g > 0 || b > 0)) nonBlankCanvasPixels += 1;
+            canvasHash = Math.imul(canvasHash ^ ((r << 24) | (g << 16) | (b << 8) | a), 16777619) >>> 0;
+          }
+        }
+        let svgPrimitiveCount = 0;
+        let svgGeoHash = 2166136261;
+        for (const svg of root.querySelectorAll<SVGSVGElement>('.ptp-iso-stage svg')) {
+          const nodes = svg.querySelectorAll('g, path, polygon, polyline, rect, circle, ellipse, line, text');
+          svgPrimitiveCount += nodes.length;
+          for (const n of nodes) {
+            const sig = [
+              n.getAttribute('transform') ?? '',
+              n.getAttribute('d') ?? '',
+              n.getAttribute('points') ?? '',
+              n.getAttribute('opacity') ?? '',
+              n.getAttribute('style') ?? '',
+              n.getAttribute('x') ?? '',
+              n.getAttribute('y') ?? '',
+              n.getAttribute('cx') ?? '',
+              n.getAttribute('cy') ?? '',
+              n.getAttribute('r') ?? '',
+            ].join('|');
+            for (let k = 0; k < sig.length; k += 1) {
+              svgGeoHash = Math.imul(svgGeoHash ^ sig.charCodeAt(k), 16777619) >>> 0;
+            }
+          }
+        }
+        return {
+          state: root.dataset.state ?? '',
+          workerDone: Number(root.dataset.workerDone ?? '0'),
+          readouts,
+          canvasCount: canvases.length,
+          nonBlankCanvasPixels,
+          canvasHash,
+          svgPrimitiveCount,
+          svgGeoHash,
+        };
+      }, labId);
+
+    let verifiedCount = 0;
+    for (const slug of SLUGS) {
+      await page.goto(`${baseUrl}/${slug}/`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => Boolean(window.__ptp));
+      const pageLabIds = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('[data-lab-id]')).map((el) => el.dataset.labId as LabId),
+      );
+
+      for (const labId of pageLabIds) {
+        const m = LAB_MANIFESTS[labId];
+        const loc = page.locator(`[data-lab-id="${labId}"]`);
+        await loc.scrollIntoViewIfNeeded();
+        await page.waitForFunction(
+          (id) => (document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.state === 'active',
+          labId,
+          { timeout: 10000 },
+        );
+        if (m.budget.worker) {
+          await page.waitForFunction(
+            (id) => Number((document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.workerDone ?? '0') >= 1,
+            labId,
+            { timeout: 10000 },
+          );
+        }
+        await page.waitForTimeout(160);
+
+        // 1. Default exact format(derive) readout parity + non-blank first frame visual!
+        const expectedDef = formatExpectedReadouts(labId);
+        const before = await sampleVisualFingerprint(labId);
+        expect(before.state, `${labId} state`).toBe('active');
+        expect(before.readouts, `${labId} default exact format(derive)`).toEqual(expectedDef.map);
+        expect(
+          before.nonBlankCanvasPixels > 20 || before.svgPrimitiveCount > 20,
+          `${labId} first frame must not be blank (canvasPx=${before.nonBlankCanvasPixels}, svgNodes=${before.svgPrimitiveCount})`,
+        ).toBe(true);
+        if (before.canvasCount > 0) {
+          expect(before.nonBlankCanvasPixels, `${labId} painted canvas pixels`).toBeGreaterThan(20);
+        }
+
+        // 2. Pick a non-default preset (preferring non-tour preset) and verify BOTH exact readout & real visual change!
+        const nonDefaultPreset =
+          m.presets.find(
+            (p) => p && !p.tour && Object.entries(p.values).some(([k, v]) => expectedDef.defaults[k] !== v),
+          )
+          ?? m.presets.find((p) => p && Object.entries(p.values).some(([k, v]) => expectedDef.defaults[k] !== v));
+        expect(nonDefaultPreset, `${labId} has non-default preset`).toBeDefined();
+
+        const workerBeforePreset = before.workerDone;
+        await loc.locator(`[data-preset-id="${nonDefaultPreset!.id}"]`).click();
+        if (nonDefaultPreset!.tour) {
+          // Immediately pause guided tour at initial preset step so readout & visual comparison is deterministic
+          const focusable = loc.locator('input[data-param], button[data-param], [data-lab-reset]').first();
+          await focusable.focus();
+        }
+        if (m.budget.worker) {
+          await page.waitForFunction(
+            ({ id, prev }) => Number((document.querySelector(`[data-lab-id="${id}"]`) as HTMLElement)?.dataset.workerDone ?? '0') > prev,
+            { id: labId, prev: workerBeforePreset },
+            { timeout: 10000 },
+          );
+        }
+        await page.waitForTimeout(180);
+
+        const expectedPreset = formatExpectedReadouts(labId, nonDefaultPreset!.values as Record<string, ParamValue>);
+        const after = await sampleVisualFingerprint(labId);
+        expect(after.readouts, `${labId} preset ${nonDefaultPreset!.id} exact format(derive)`).toEqual(expectedPreset.map);
+        const visualChanged = after.canvasHash !== before.canvasHash || after.svgGeoHash !== before.svgGeoHash;
+        expect(
+          visualChanged,
+          `${labId} preset ${nonDefaultPreset!.id} MUST change real canvas pixels or SVG geometry (canvas=${before.canvasHash}->${after.canvasHash}, svg=${before.svgGeoHash}->${after.svgGeoHash})`,
+        ).toBe(true);
+        verifiedCount += 1;
+      }
+    }
+
+    expect(verifiedCount).toBe(30);
+    expect(errors).toEqual([]);
+    await context.close();
+  }, 180000);
 });

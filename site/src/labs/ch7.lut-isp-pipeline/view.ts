@@ -1,6 +1,6 @@
 import type { LabContext, LabFrame, LabView, ThemeMode } from '@ptp/lab-contract';
 import { isp } from '@ptp/physics';
-import { getGpuHub } from '../../runtime/gpu-hub';
+import { getGpuHub, type HubTextureFormat } from '../../runtime/gpu-hub';
 import { createHiDpiCanvas2D, type HiDpiCanvas2D } from '../../runtime/canvas2d';
 import { getPlotPalette } from '../shared/plot-theme';
 import type { I18nKey } from '../../i18n/zh';
@@ -15,6 +15,9 @@ import {
   ISP_PIPE_W,
   ISP_WB,
   ISP_WHITE_DN,
+  manifest as ispManifest,
+  resetActiveIspPipeDims,
+  setActiveIspPipeDims,
   type LutIspParams,
   type LutIspReadouts,
   type TeachingLook,
@@ -145,27 +148,76 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
     return { w, h };
   };
 
-  const uploadRawSource = (gl: WebGL2RenderingContext, tex: WebGLTexture, w: number, h: number) => {
+  const syncVisibleReadouts = (p: Readonly<LutIspParams>, w: number, h: number) => {
+    if (!ctx) return;
+    const { px, py, probe, grayAxisDrift } = evaluateProbeAt(p, w, h);
+    const values: LutIspReadouts = {
+      raw_DN: probe.raw_DN,
+      wbLinear: probe.balanced,
+      srgbR: probe.output[0],
+      grayAxisDrift,
+    };
+    for (const spec of ispManifest.readouts) {
+      const el = ctx.root.querySelector<HTMLElement>(`[data-readout-id="${spec.id}"]`);
+      if (el) {
+        el.textContent = spec.format(values[spec.id]);
+      }
+    }
+    const phase = ((py & 1) << 1) | (px & 1);
+    ctx.root.dataset.probePixel = `${px},${py}`;
+    ctx.root.dataset.probePhase = String(phase);
+  };
+
+  const uploadRawSource = (
+    gl: WebGL2RenderingContext,
+    tex: WebGLTexture,
+    w: number,
+    h: number,
+    effectiveFormat: HubTextureFormat,
+  ) => {
     const { raw_DN } = getSyntheticIspRaw(w, h);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, raw_DN);
+    if (effectiveFormat === 'r32f') {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, raw_DN);
+    } else {
+      const u8 = new Uint8Array(raw_DN.length);
+      const inv = 255 / ISP_WHITE_DN;
+      for (let i = 0; i < raw_DN.length; i += 1) {
+        u8[i] = Math.max(0, Math.min(255, Math.round(raw_DN[i]! * inv)));
+      }
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, u8);
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
   };
 
-  const uploadLscMesh = (gl: WebGL2RenderingContext, tex: WebGLTexture) => {
+  const uploadLscMesh = (
+    gl: WebGL2RenderingContext,
+    tex: WebGLTexture,
+    effectiveFormat: HubTextureFormat,
+  ) => {
     const packed = isp.packLscMesh(isp.SYNTHETIC_ISP_MESH);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 17, 13, 0, gl.RGBA, gl.FLOAT, packed);
+    if (effectiveFormat === 'rgba32f') {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 17, 13, 0, gl.RGBA, gl.FLOAT, packed);
+    } else {
+      const u8 = new Uint8Array(packed.length);
+      for (let i = 0; i < packed.length; i += 1) {
+        u8[i] = Math.max(0, Math.min(255, Math.round(Math.min(1, packed[i]!) * 255)));
+      }
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 17, 13, 0, gl.RGBA, gl.UNSIGNED_BYTE, u8);
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
   };
 
@@ -211,8 +263,8 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
       key: 'raw-src',
       width: w,
       height: h,
-      format: 'r16f',
-      recipe: (gl, tex) => uploadRawSource(gl, tex, w, h),
+      format: 'r32f',
+      recipe: (gl, tex, eff) => uploadRawSource(gl, tex, w, h, eff),
     });
     pingTex = hub.texture('ch7.lut-isp-pipeline', {
       key: 'fbo-ping',
@@ -242,8 +294,10 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
     pongFbo = hub.framebuffer('ch7.lut-isp-pipeline', { key: 'pong', color: pongTex });
     activePipeW = w;
     activePipeH = h;
+    setActiveIspPipeDims(w, h);
     ctx.root.dataset.ispPipeWidth = String(w);
     ctx.root.dataset.ispPipeHeight = String(h);
+    syncVisibleReadouts(ctx.store.get(), w, h);
   };
 
   const compile = (initialScale: number) => {
@@ -265,8 +319,8 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
       key: 'lsc-mesh',
       width: 17,
       height: 13,
-      format: 'rgba16f',
-      recipe: (gl, tex) => uploadLscMesh(gl, tex),
+      format: 'rgba32f',
+      recipe: (gl, tex, eff) => uploadLscMesh(gl, tex, eff),
     });
 
     const { w, h } = targetPipeDims(initialScale);
@@ -480,8 +534,21 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
       if (passLocs.uPrevTex) gl.uniform1i(passLocs.uPrevTex, 0);
       if (passLocs.uMeshTex) gl.uniform1i(passLocs.uMeshTex, 1);
       if (passLocs.uLutTex) gl.uniform1i(passLocs.uLutTex, 2);
-      if (passLocs.uBlackDn) gl.uniform4f(passLocs.uBlackDn, ISP_BLACK_DN[0], ISP_BLACK_DN[1], ISP_BLACK_DN[2], ISP_BLACK_DN[3]);
-      if (passLocs.uWhiteDn) gl.uniform1f(passLocs.uWhiteDn, ISP_WHITE_DN);
+      const useFloatRaw = getGpuHub().hasFloatBuffers('ch7.lut-isp-pipeline');
+      if (passLocs.uBlackDn) {
+        if (useFloatRaw) {
+          gl.uniform4f(passLocs.uBlackDn, ISP_BLACK_DN[0], ISP_BLACK_DN[1], ISP_BLACK_DN[2], ISP_BLACK_DN[3]);
+        } else {
+          gl.uniform4f(
+            passLocs.uBlackDn,
+            ISP_BLACK_DN[0] / ISP_WHITE_DN,
+            ISP_BLACK_DN[1] / ISP_WHITE_DN,
+            ISP_BLACK_DN[2] / ISP_WHITE_DN,
+            ISP_BLACK_DN[3] / ISP_WHITE_DN,
+          );
+        }
+      }
+      if (passLocs.uWhiteDn) gl.uniform1f(passLocs.uWhiteDn, useFloatRaw ? ISP_WHITE_DN : 1.0);
       if (passLocs.uDpcThresh) gl.uniform2f(passLocs.uDpcThresh, 0.08, 0.30);
       if (passLocs.uWb) gl.uniform3f(passLocs.uWb, ISP_WB[0], ISP_WB[1], ISP_WB[2]);
       if (passLocs.uCcm) gl.uniformMatrix3fv(passLocs.uCcm, false, colMajorCcm);
@@ -502,11 +569,12 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
         writePing = !writePing;
       }
 
-      // Measure real GPU-vs-CPU probe parity on settled frames (when probe/stage/look/size changed and dt == 0 or idle)
+      // Measure real GPU-vs-CPU probe parity whenever probe/stage/look/size changes (both desktop 1.0 & mobile DRS 0.75)
       const probeKey = `${p.stage}:${p.look}:${p.interpolation}:${p.probeX}:${p.probeY}:${w}x${h}`;
-      if (probeKey !== lastProbeReadbackKey && (frame.dt === 0 || frame.scale === 1.0)) {
+      if (probeKey !== lastProbeReadbackKey) {
         lastProbeReadbackKey = probeKey;
         const { px, py, probe } = evaluateProbeAt(p, w, h);
+        syncVisibleReadouts(p, w, h);
         try {
           gl.bindFramebuffer(gl.FRAMEBUFFER, lastFbo);
           let gpuVals: [number, number, number];
@@ -616,6 +684,7 @@ export function createView(): LabView<LutIspParams, LutIspReadouts, I18nKey> {
       pongFbo = null;
       activePipeW = 0;
       activePipeH = 0;
+      resetActiveIspPipeDims();
       c2d = null;
       ctx = null;
     },

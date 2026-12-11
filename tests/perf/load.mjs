@@ -223,6 +223,24 @@ try {
       await page.goto(`${baseUrl}${route}`, { waitUntil: 'load' });
       await page.waitForFunction(() => performance.getEntriesByName('ptp:interactive').length > 0, { timeout: 10000 });
 
+      // P2-13: Immediately at `ptp:interactive` (BEFORE the 1,000 ms quiet window!), assert all above-the-fold labs
+      // are genuinely ready/active with bound controls (never fallback/dormant/loading).
+      const atInteractive = await page.evaluate(() => {
+        const vh = window.innerHeight;
+        let notReadyAtMark = 0;
+        for (const el of document.querySelectorAll('[data-lab-id]')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top < vh && rect.bottom > 0) {
+            const st = el.dataset.state || 'dormant';
+            const bound = el.dataset.controlsBound === 'true';
+            if ((st !== 'active' && st !== 'ready') || !bound) {
+              notReadyAtMark += 1;
+            }
+          }
+        }
+        return { notReadyAtMark };
+      });
+
       // Wait for real LCP AND a full 1,000 ms quiet window after the latest candidate (spec §1.2)
       await page.waitForFunction(
         () => {
@@ -261,7 +279,7 @@ try {
           responseEnd: r.responseEnd,
         }));
 
-        // Verify zero offscreen labs preloaded before user scroll & all above-the-fold labs are ready
+        // Verify zero offscreen labs preloaded before user scroll & all above-the-fold labs remain healthy (never fallback)
         const vh = window.innerHeight;
         let offscreenLoaded = 0;
         let aboveFoldNotReady = 0;
@@ -271,7 +289,7 @@ try {
           if (rect.top >= vh) {
             if (st !== 'dormant') offscreenLoaded += 1;
           } else if (rect.bottom > 0) {
-            if (st !== 'active' && st !== 'ready' && st !== 'fallback') aboveFoldNotReady += 1;
+            if ((st !== 'active' && st !== 'ready') || el.dataset.controlsBound !== 'true') aboveFoldNotReady += 1;
           }
         }
 
@@ -292,7 +310,7 @@ try {
         runInteractives.push(m.interactive);
         bestCls = Math.max(bestCls, m.cls);
         offscreenViolations += m.offscreenLoaded;
-        aboveFoldUnready += m.aboveFoldNotReady;
+        aboveFoldUnready += atInteractive.notReadyAtMark + m.aboveFoldNotReady;
 
         // Compute timing-cropped script & font bytes completed <= ptp:interactive
         let jsBefore = 0;

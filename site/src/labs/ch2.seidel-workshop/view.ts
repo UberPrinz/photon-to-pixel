@@ -1,6 +1,6 @@
 import type { LabContext, LabFrame, LabView } from '@ptp/lab-contract';
 import { optics } from '@ptp/physics';
-import { getGpuHub } from '../../runtime/gpu-hub';
+import { getGpuHub, type HubTextureFormat } from '../../runtime/gpu-hub';
 import type { I18nKey } from '../../i18n/zh';
 import type { SeidelParams, SeidelReadouts } from './manifest';
 
@@ -108,14 +108,26 @@ export function createView(): LabView<SeidelParams, SeidelReadouts, I18nKey> {
     }
   };
 
-  const uploadPsfTexture = (gl: WebGL2RenderingContext, tex: WebGLTexture) => {
+  const uploadPsfTexture = (
+    gl: WebGL2RenderingContext,
+    tex: WebGLTexture,
+    effectiveFormat: HubTextureFormat,
+  ) => {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, PSF_GRID_SIZE, PSF_GRID_SIZE, 0, gl.RGBA, gl.FLOAT, rgbaScratch);
+    if (effectiveFormat === 'rgba32f') {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, PSF_GRID_SIZE, PSF_GRID_SIZE, 0, gl.RGBA, gl.FLOAT, rgbaScratch);
+    } else {
+      const u8 = new Uint8Array(rgbaScratch.length);
+      for (let i = 0; i < rgbaScratch.length; i += 1) {
+        u8[i] = Math.max(0, Math.min(255, Math.round(rgbaScratch[i]! * 255)));
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, PSF_GRID_SIZE, PSF_GRID_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, u8);
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
   };
 
@@ -126,7 +138,11 @@ export function createView(): LabView<SeidelParams, SeidelReadouts, I18nKey> {
     if (sig === lastPsfSig) return;
     lastPsfSig = sig;
     rebuildPsfBuffer(p);
-    uploadPsfTexture(ctx.surface.gl, psfTex);
+    uploadPsfTexture(
+      ctx.surface.gl,
+      psfTex,
+      getGpuHub().hasFloatBuffers('ch2.seidel-workshop') ? 'rgba32f' : 'rgba8',
+    );
   };
 
   const compile = () => {
@@ -144,8 +160,8 @@ export function createView(): LabView<SeidelParams, SeidelReadouts, I18nKey> {
       key: 'seidel-psf-64',
       width: PSF_GRID_SIZE,
       height: PSF_GRID_SIZE,
-      format: 'rgba16f',
-      recipe: (gl, tex) => uploadPsfTexture(gl, tex),
+      format: 'rgba32f',
+      recipe: (gl, tex, eff) => uploadPsfTexture(gl, tex, eff),
     });
     const gl = ctx.surface.gl;
     locs = {

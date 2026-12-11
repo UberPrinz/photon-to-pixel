@@ -68,13 +68,23 @@ export class GpuError extends Error {
 
 export type ContextLostReason = 'CONTEXT_LOST' | 'CONTEXT_LOST_REPEAT' | 'CONTEXT_LOST_TIMEOUT';
 
+export type HubTextureFormat = TextureDesc['format'] | 'r32f' | 'rgba32f';
+
+export interface HubTextureDesc {
+  key: string;
+  width: number;
+  height: number;
+  format: HubTextureFormat;
+  recipe?: (gl: WebGL2RenderingContext, texture: TextureHandle, effectiveFormat: HubTextureFormat) => void;
+}
+
 export interface Texture3DDesc {
   key: string;
   width: number;
   height: number;
   depth: number;
   format: 'rgb32f' | 'rgba32f' | 'rgba16f' | 'rgba8';
-  recipe?: (gl: WebGL2RenderingContext, texture: TextureHandle) => void;
+  recipe?: (gl: WebGL2RenderingContext, texture: TextureHandle, effectiveFormat: Texture3DDesc['format']) => void;
 }
 
 export interface GpuHubOptions {
@@ -105,7 +115,7 @@ interface GlContextState {
 interface TrackedTexture {
   key: string;
   kind: '2d' | '3d';
-  desc2d?: TextureDesc;
+  desc2d?: HubTextureDesc;
   desc3d?: Texture3DDesc;
   handle: WebGLTexture;
   bytes: number;
@@ -134,14 +144,18 @@ interface SurfaceRecord {
   height: number;
   scale: number;
   lastUsed: number;
+  inFrame: boolean;
+  presentCount: number;
   surface: RenderSurface;
 }
 
-const BYTES_PER_PIXEL: Record<TextureDesc['format'], number> = {
+const BYTES_PER_PIXEL: Record<HubTextureFormat, number> = {
   r8: 1,
   r16f: 2,
+  r32f: 4,
   rgba8: 4,
   rgba16f: 8,
+  rgba32f: 16,
 };
 
 const BYTES_PER_VOXEL: Record<Texture3DDesc['format'], number> = {
@@ -312,6 +326,11 @@ export class PtpGpuHub implements GpuHub {
   hasFloatBuffers(labId?: LabId): boolean {
     const ctx = labId ? this.surfaces.get(labId)?.ctxState : this.hostCtx;
     return ctx?.hasColorBufferFloat ?? this.hostCtx?.hasColorBufferFloat ?? false;
+  }
+
+  /** Monotonic count of completed surface presentations (`begin()` -> `end()` with blit/commit) for a lab. */
+  getPresentCount(labId: LabId): number {
+    return this.surfaces.get(labId)?.presentCount ?? 0;
   }
 
   private initContextBuffers(ctx: GlContextState): void {
@@ -573,9 +592,9 @@ export class PtpGpuHub implements GpuHub {
         tex.handle = handle;
         resetPixelStore(gl);
         if (tex.kind === '2d' && tex.desc2d?.recipe) {
-          tex.desc2d.recipe(gl, handle);
+          tex.desc2d.recipe(gl, handle, tex.desc2d.format);
         } else if (tex.kind === '3d' && tex.desc3d?.recipe) {
-          tex.desc3d.recipe(gl, handle);
+          tex.desc3d.recipe(gl, handle, tex.desc3d.format);
         }
         resetPixelStore(gl);
       }
@@ -645,6 +664,8 @@ export class PtpGpuHub implements GpuHub {
           height: Math.max(1, o.canvas.height || 150),
           scale: this.tier === 'lite' ? 0.75 : 1.0,
           lastUsed: Date.now(),
+          inFrame: false,
+          presentCount: 0,
           surface: null as unknown as RenderSurface,
         };
 
@@ -664,6 +685,7 @@ export class PtpGpuHub implements GpuHub {
           begin: () => {
             if (this._state !== 'ready' || hostCtx.state !== 'ready' || !this.hostCtx) return false;
             rec.lastUsed = Date.now();
+            rec.inFrame = true;
             this.activeContextLabId = o.labId;
             this.ensureHostSize(rec.width, rec.height);
 
@@ -703,6 +725,10 @@ export class PtpGpuHub implements GpuHub {
               0, srcY, rec.width, rec.height,
               0, 0, rec.width, rec.height,
             );
+            if (rec.inFrame) {
+              rec.inFrame = false;
+              rec.presentCount += 1;
+            }
             if (this.activeContextLabId === o.labId) {
               this.activeContextLabId = null;
             }
@@ -744,7 +770,8 @@ export class PtpGpuHub implements GpuHub {
       }
     }
 
-    const dedicatedGl = o.canvas.getContext('webgl2', {
+    let targetCanvas = o.canvas;
+    const glOpts: WebGLContextAttributes = {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
@@ -752,27 +779,41 @@ export class PtpGpuHub implements GpuHub {
       stencil: false,
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
-    });
+    };
+    let dedicatedGl = targetCanvas.getContext('webgl2', glOpts);
+    // Defensive guard: if targetCanvas still holds a previously lost context, swap with a fresh DOM clone
+    if (dedicatedGl && typeof dedicatedGl.isContextLost === 'function' && dedicatedGl.isContextLost()) {
+      if (typeof targetCanvas.cloneNode === 'function' && targetCanvas.parentNode) {
+        const fresh = targetCanvas.cloneNode(false) as HTMLCanvasElement;
+        targetCanvas.parentNode.replaceChild(fresh, targetCanvas);
+        targetCanvas = fresh;
+        dedicatedGl = targetCanvas.getContext('webgl2', glOpts);
+      } else {
+        return null;
+      }
+    }
     if (!dedicatedGl) return null;
 
-    const ctxState = this.createContextState(o.canvas, dedicatedGl, o.labId);
+    const ctxState = this.createContextState(targetCanvas, dedicatedGl, o.labId);
     const vao = this.createSurfaceVao(ctxState);
 
     const rec: SurfaceRecord = {
       labId: o.labId,
-      canvas: o.canvas,
+      canvas: targetCanvas,
       ctx2d: null,
       ctxState,
       isDedicated: true,
       vao,
       maxDpr: dprCap,
       blend: o.blend,
-      cssW: Math.max(1, o.canvas.clientWidth || 300),
-      cssH: Math.max(1, o.canvas.clientHeight || 150),
-      width: Math.max(1, o.canvas.width || 300),
-      height: Math.max(1, o.canvas.height || 150),
+      cssW: Math.max(1, targetCanvas.clientWidth || 300),
+      cssH: Math.max(1, targetCanvas.clientHeight || 150),
+      width: Math.max(1, targetCanvas.width || 300),
+      height: Math.max(1, targetCanvas.height || 150),
       scale: this.tier === 'lite' ? 0.75 : 1.0,
       lastUsed: Date.now(),
+      inFrame: false,
+      presentCount: 0,
       surface: null as unknown as RenderSurface,
     };
 
@@ -792,6 +833,7 @@ export class PtpGpuHub implements GpuHub {
       begin: () => {
         if (this._state !== 'ready' || ctxState.state !== 'ready') return false;
         rec.lastUsed = Date.now();
+        rec.inFrame = true;
         this.activeContextLabId = o.labId;
         dedicatedGl.bindFramebuffer(dedicatedGl.FRAMEBUFFER, null);
         dedicatedGl.bindVertexArray(rec.vao);
@@ -817,6 +859,10 @@ export class PtpGpuHub implements GpuHub {
         dedicatedGl.bindFramebuffer(dedicatedGl.FRAMEBUFFER, null);
         resetPixelStore(dedicatedGl);
         resetTextureUnits(dedicatedGl);
+        if (rec.inFrame) {
+          rec.inFrame = false;
+          rec.presentCount += 1;
+        }
         if (this.activeContextLabId === o.labId) {
           this.activeContextLabId = null;
         }
@@ -914,7 +960,7 @@ export class PtpGpuHub implements GpuHub {
     return handle;
   }
 
-  texture(labId: LabId, desc: TextureDesc): TextureHandle {
+  texture(labId: LabId, desc: HubTextureDesc): TextureHandle {
     const ctxState = this.getTargetContextState(labId);
     const { gl } = ctxState;
     let labMap = this.texturesByLab.get(labId);
@@ -923,9 +969,10 @@ export class PtpGpuHub implements GpuHub {
       this.texturesByLab.set(labId, labMap);
     }
 
-    let effectiveFormat = desc.format;
-    if ((desc.format === 'rgba16f' || desc.format === 'r16f') && !ctxState.hasColorBufferFloat) {
-      effectiveFormat = desc.format === 'rgba16f' ? 'rgba8' : 'r8';
+    let effectiveFormat: HubTextureFormat = desc.format;
+    const isFloatFmt = desc.format === 'rgba16f' || desc.format === 'r16f' || desc.format === 'rgba32f' || desc.format === 'r32f';
+    if (isFloatFmt && !ctxState.hasColorBufferFloat) {
+      effectiveFormat = (desc.format === 'rgba16f' || desc.format === 'rgba32f') ? 'rgba8' : 'r8';
       this.log({
         level: 'warn',
         code: 'FLOAT_BUFFER_FALLBACK',
@@ -962,16 +1009,21 @@ export class PtpGpuHub implements GpuHub {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     const internalFormat =
-      effectiveFormat === 'rgba16f' ? gl.RGBA16F
-        : effectiveFormat === 'r16f' ? gl.R16F
-          : effectiveFormat === 'r8' ? gl.R8
-            : gl.RGBA8;
-    const format = effectiveFormat === 'r8' || effectiveFormat === 'r16f' ? gl.RED : gl.RGBA;
-    const type = effectiveFormat === 'rgba16f' || effectiveFormat === 'r16f' ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+      effectiveFormat === 'rgba32f' ? gl.RGBA32F
+        : effectiveFormat === 'r32f' ? gl.R32F
+          : effectiveFormat === 'rgba16f' ? gl.RGBA16F
+            : effectiveFormat === 'r16f' ? gl.R16F
+              : effectiveFormat === 'r8' ? gl.R8
+                : gl.RGBA8;
+    const format = effectiveFormat === 'r8' || effectiveFormat === 'r16f' || effectiveFormat === 'r32f' ? gl.RED : gl.RGBA;
+    const type =
+      effectiveFormat === 'rgba32f' || effectiveFormat === 'r32f' ? gl.FLOAT
+        : effectiveFormat === 'rgba16f' || effectiveFormat === 'r16f' ? gl.HALF_FLOAT
+          : gl.UNSIGNED_BYTE;
     gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, desc.width, desc.height, 0, format, type, null);
 
     if (desc.recipe) {
-      desc.recipe(gl, handle);
+      desc.recipe(gl, handle, effectiveFormat);
     }
     resetPixelStore(gl);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1026,7 +1078,7 @@ export class PtpGpuHub implements GpuHub {
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
 
     if (desc.recipe) {
-      desc.recipe(gl, handle);
+      desc.recipe(gl, handle, desc.format);
     } else {
       const internalFormat =
         desc.format === 'rgb32f' ? gl.RGB32F
@@ -1139,6 +1191,12 @@ export class PtpGpuHub implements GpuHub {
       if (rec.vao) rec.ctxState.gl.deleteVertexArray(rec.vao);
       if (rec.isDedicated) {
         this.destroyContextState(rec.ctxState, true);
+        // Replace the canvas in DOM with a clean clone so revisiting this lab after Strategy C LRU eviction
+        // gets a fresh WebGL2 context instead of the permanently lost context bound to the old element.
+        if (typeof rec.canvas.cloneNode === 'function' && rec.canvas.parentNode) {
+          const freshCanvas = rec.canvas.cloneNode(false) as HTMLCanvasElement;
+          rec.canvas.parentNode.replaceChild(freshCanvas, rec.canvas);
+        }
       }
       this.surfaces.delete(labId);
       if (this.lastAcquiredLabId === labId) this.lastAcquiredLabId = null;

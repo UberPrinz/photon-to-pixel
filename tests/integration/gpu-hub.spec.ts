@@ -3,12 +3,14 @@ import type { LabId, LogEvent } from '@ptp/lab-contract';
 import { GpuError, PtpGpuHub } from '../../site/src/runtime/gpu-hub.ts';
 import { getThemeBlock } from '../../site/src/runtime/theme-block.ts';
 
-function createMockGl() {
+function createMockGl(options: { hasFloatBuffers?: boolean; lostOnLose?: boolean } = {}) {
+  const { hasFloatBuffers = false, lostOnLose = false } = options;
   const calls: string[] = [];
   let nextId = 1;
   const deletedTextures = new Set<object>();
   const deletedFbos = new Set<object>();
   const lostContexts = { count: 0 };
+  let isLost = false;
 
   const gl = {
     VERTEX_SHADER: 0x8b31,
@@ -50,15 +52,24 @@ function createMockGl() {
     RGBA32F: 0x8814,
     R8: 0x8229,
     R16F: 0x822d,
+    R32F: 0x822e,
     RGB: 0x1907,
     RGBA: 0x1908,
     RED: 0x1903,
     UNSIGNED_BYTE: 0x1401,
     HALF_FLOAT: 0x140b,
+    isContextLost: vi.fn(() => isLost),
     getExtension: vi.fn((name: string) => {
       if (name === 'WEBGL_debug_renderer_info') return { UNMASKED_RENDERER_WEBGL: 0x9246 };
-      if (name === 'EXT_color_buffer_float') return null; // Exercise float fallback
-      if (name === 'WEBGL_lose_context') return { loseContext: () => { lostContexts.count += 1; } };
+      if (name === 'EXT_color_buffer_float') return hasFloatBuffers ? {} : null;
+      if (name === 'WEBGL_lose_context') {
+        return {
+          loseContext: () => {
+            lostContexts.count += 1;
+            if (lostOnLose) isLost = true;
+          },
+        };
+      }
       return null;
     }),
     getParameter: vi.fn((p: number) => (p === 0x9246 ? 'ANGLE Metal Renderer: Apple M4' : 0)),
@@ -327,5 +338,122 @@ describe('GpuHub Strategy B/C isolation, atomic budget, 3D LUT accounting & 3s c
       expect(surfaces[i]!.begin()).toBe(true);
       surfaces[i]!.end();
     }
+  });
+
+  it('accounts exact R32F (4 B/px), RGBA32F (16 B/px), RGBA16F (8 B/px) bytes and degrades to R8/RGBA8 without EXT_color_buffer_float (P2-01)', () => {
+    // 1. Float-buffer-capable GPU (e.g., Apple M4 Metal): R32F=4 B/px, RGBA32F=16 B/px, RGBA16F=8 B/px
+    const floatGl = createMockGl({ hasFloatBuffers: true });
+    const { canvas: floatHost } = createMockCanvas('host', floatGl.gl);
+    const floatHub = new PtpGpuHub({ tier: 'full', createHostCanvas: () => floatHost });
+    const tFloat = createMockCanvas('target-2d');
+    floatHub.acquireSurface({ labId: 'ch7.lut-isp-pipeline', canvas: tFloat.canvas, blend: 'normal' });
+
+    const seenFormats: string[] = [];
+    // Exact L7.4 resource footprint at 1024x768:
+    // raw-src (R32F: 4 B/px = 3,145,728) + lsc-mesh (17x13 RGBA32F: 16 B/px = 3,536)
+    // + fbo-ping/pong (2 x 1024x768 RGBA16F: 8 B/px = 12,582,912) + lut-3d (33^3 RGB32F: 12 B/vox = 431,244)
+    floatHub.texture('ch7.lut-isp-pipeline', {
+      key: 'raw-src',
+      width: 1024,
+      height: 768,
+      format: 'r32f',
+      recipe: (_gl, _tex, eff) => seenFormats.push(`raw:${eff}`),
+    });
+    expect(floatHub.stats().bytes).toBe(1024 * 768 * 4);
+
+    floatHub.texture('ch7.lut-isp-pipeline', {
+      key: 'lsc-mesh',
+      width: 17,
+      height: 13,
+      format: 'rgba32f',
+      recipe: (_gl, _tex, eff) => seenFormats.push(`lsc:${eff}`),
+    });
+    expect(floatHub.stats().bytes).toBe(1024 * 768 * 4 + 17 * 13 * 16);
+
+    floatHub.texture('ch7.lut-isp-pipeline', { key: 'fbo-ping', width: 1024, height: 768, format: 'rgba16f' });
+    floatHub.texture('ch7.lut-isp-pipeline', { key: 'fbo-pong', width: 1024, height: 768, format: 'rgba16f' });
+    floatHub.texture3d('ch7.lut-isp-pipeline', { key: 'lut-3d', width: 33, height: 33, depth: 33, format: 'rgb32f' });
+
+    const expectedFloatBytes = 1024 * 768 * 4 + 17 * 13 * 16 + 2 * (1024 * 768 * 8) + 33 * 33 * 33 * 12;
+    expect(floatHub.stats().bytes).toBe(expectedFloatBytes);
+    expect(seenFormats).toEqual(['raw:r32f', 'lsc:rgba32f']);
+    expect(floatHub.release('ch7.lut-isp-pipeline').leaked).toBe(0);
+
+    // 2. Non-float-buffer GPU: r32f -> r8 (1 B/px) and rgba32f -> rgba8 (4 B/px), recipe receives exact effectiveFormat!
+    const noFloatGl = createMockGl({ hasFloatBuffers: false });
+    const { canvas: noFloatHost } = createMockCanvas('host', noFloatGl.gl);
+    const noFloatHub = new PtpGpuHub({ tier: 'lite', createHostCanvas: () => noFloatHost });
+    const tNoFloat = createMockCanvas('target-2d');
+    noFloatHub.acquireSurface({ labId: 'ch7.lut-isp-pipeline', canvas: tNoFloat.canvas, blend: 'normal' });
+
+    const fallbackFormats: string[] = [];
+    noFloatHub.texture('ch7.lut-isp-pipeline', {
+      key: 'raw-src',
+      width: 1024,
+      height: 768,
+      format: 'r32f',
+      recipe: (_gl, _tex, eff) => fallbackFormats.push(`raw:${eff}`),
+    });
+    noFloatHub.texture('ch7.lut-isp-pipeline', {
+      key: 'lsc-mesh',
+      width: 17,
+      height: 13,
+      format: 'rgba32f',
+      recipe: (_gl, _tex, eff) => fallbackFormats.push(`lsc:${eff}`),
+    });
+    expect(fallbackFormats).toEqual(['raw:r8', 'lsc:rgba8']);
+    expect(noFloatHub.stats().bytes).toBe(1024 * 768 * 1 + 17 * 13 * 4);
+    // Verify default texImage2D allocation used R8/UNSIGNED_BYTE and RGBA8/UNSIGNED_BYTE (never FLOAT!)
+    const texCalls = (noFloatGl.gl.texImage2D as ReturnType<typeof vi.fn>).mock.calls;
+    expect(texCalls[0]![2]).toBe(noFloatGl.gl.R8);
+    expect(texCalls[0]![7]).toBe(noFloatGl.gl.UNSIGNED_BYTE);
+    expect(texCalls[1]![2]).toBe(noFloatGl.gl.RGBA8);
+    expect(texCalls[1]![7]).toBe(noFloatGl.gl.UNSIGNED_BYTE);
+    expect(noFloatHub.release('ch7.lut-isp-pipeline').leaked).toBe(0);
+  });
+
+  it('replaces evicted Strategy C DOM canvas with a clean clone so revisiting acquires a live context (P1-2)', () => {
+    const hostMock = createMockGl();
+    const { canvas: hostCanvas } = createMockCanvas('host', hostMock.gl);
+    const hub = new PtpGpuHub({
+      tier: 'full',
+      createHostCanvas: () => hostCanvas,
+      onSurfaceEvicted: (labId) => {
+        hub.release(labId);
+      },
+    });
+
+    const freshGl = createMockGl({ lostOnLose: true });
+    let activeCanvas: HTMLCanvasElement;
+    const parent = {
+      replaceChild: vi.fn((next: HTMLCanvasElement) => {
+        activeCanvas = next;
+        return next;
+      }),
+    };
+    const firstGl = createMockGl({ lostOnLose: true });
+    const c0 = createMockCanvas('target-dedicated', firstGl.gl).canvas as unknown as Record<string, unknown>;
+    c0.parentNode = parent;
+    c0.cloneNode = vi.fn(() => createMockCanvas('target-dedicated', freshGl.gl).canvas);
+    activeCanvas = c0 as unknown as HTMLCanvasElement;
+
+    hub.acquireSurface({ labId: 'ch1.cones-metamerism', canvas: activeCanvas, blend: 'normal' });
+    for (const id of ['ch2.airy-mtf', 'ch3.iris-bokeh', 'ch4.rolling-global'] as LabId[]) {
+      const m = createMockGl({ lostOnLose: true });
+      hub.acquireSurface({ labId: id, canvas: createMockCanvas('target-dedicated', m.gl).canvas, blend: 'normal' });
+    }
+
+    // Lab 1 was evicted, its old context lost, and its DOM canvas swapped for a fresh clone!
+    expect(firstGl.gl.isContextLost()).toBe(true);
+    expect(parent.replaceChild).toHaveBeenCalledTimes(1);
+
+    // Revisiting Lab 1 using the swapped DOM canvas acquires a live non-lost WebGL2 context!
+    const revisited = hub.acquireSurface({ labId: 'ch1.cones-metamerism', canvas: activeCanvas, blend: 'normal' });
+    expect(revisited).not.toBeNull();
+    expect(revisited!.gl.isContextLost()).toBe(false);
+    expect(revisited!.begin()).toBe(true);
+    revisited!.end();
+    expect(hub.getPresentCount('ch1.cones-metamerism')).toBe(1);
+    expect(hub.stats().contexts).toBeLessThanOrEqual(3);
   });
 });

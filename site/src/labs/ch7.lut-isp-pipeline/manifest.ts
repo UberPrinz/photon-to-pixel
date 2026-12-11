@@ -33,16 +33,39 @@ export const ISP_CCM = isp.SYNTHETIC_ISP_PARAMS.ccm;
 
 type SyntheticRawAsset = ReturnType<typeof isp.createSyntheticIspRaw>;
 const RAW_CACHE = new Map<string, SyntheticRawAsset>();
+const FULL_RAW_KEY = `${ISP_PIPE_W}x${ISP_PIPE_H}`;
+
+let activeIspPipeW = ISP_PIPE_W;
+let activeIspPipeH = ISP_PIPE_H;
+
+/** Sync the active GPU ISP working dimensions so manifest readouts share the exact Bayer phase & RAW raster. */
+export function setActiveIspPipeDims(w_px: number, h_px: number): void {
+  activeIspPipeW = Math.max(2, Math.round(w_px) & ~1);
+  activeIspPipeH = Math.max(2, Math.round(h_px) & ~1);
+}
+
+export function resetActiveIspPipeDims(): void {
+  activeIspPipeW = ISP_PIPE_W;
+  activeIspPipeH = ISP_PIPE_H;
+}
+
+export function getActiveIspPipeDims(): { w_px: number; h_px: number } {
+  return { w_px: activeIspPipeW, h_px: activeIspPipeH };
+}
 
 /** Shared unified 14-bit Bayer RAW generator (identical raster for GPU R32F upload & CPU Float64 probe). */
 export function getSyntheticIspRaw(w_px: number = ISP_PIPE_W, h_px: number = ISP_PIPE_H): SyntheticRawAsset {
   const key = `${w_px}x${h_px}`;
   let cached = RAW_CACHE.get(key);
   if (!cached) {
-    // Keep cache bounded to at most 4 DRS sizes
+    // Keep cache bounded to at most 4 DRS sizes while pinning full 1024x768 so pointer-up settle has 0 CPU rebuild lag
     if (RAW_CACHE.size >= 4) {
-      const oldest = RAW_CACHE.keys().next().value;
-      if (oldest) RAW_CACHE.delete(oldest);
+      for (const k of RAW_CACHE.keys()) {
+        if (k !== FULL_RAW_KEY) {
+          RAW_CACHE.delete(k);
+          break;
+        }
+      }
     }
     cached = isp.createSyntheticIspRaw(w_px, h_px);
     RAW_CACHE.set(key, cached);
@@ -209,7 +232,7 @@ export const manifest: LabManifest<LutIspParams, LutIspReadouts, I18nKey> = {
     },
   ],
   derive(params) {
-    const { probe, grayAxisDrift } = evaluateProbeAt(params);
+    const { probe, grayAxisDrift } = evaluateProbeAt(params, activeIspPipeW, activeIspPipeH);
     return {
       raw_DN: probe.raw_DN,
       wbLinear: probe.balanced,

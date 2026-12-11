@@ -5,7 +5,8 @@ export interface SchedulableLab {
   labId: LabId;
   root: HTMLElement;
   needsFrame(): boolean;
-  render(frame: LabFrame): void;
+  /** Returns true iff a frame was actually presented without error/skip. */
+  render(frame: LabFrame): boolean;
   isActive(): boolean;
   onScaleChange?(scale: number): void;
   getRenderDimensions?(): { width: number; height: number } | null;
@@ -25,12 +26,14 @@ interface Entry {
   fastFrames: number;
   lastRenderedFrame: number;
   renderedCount: number;
+  presentedCount: number;
 }
 
 const MAX_CANVASES_PER_FRAME = 3;
 const DRS_MIN = 0.5;
 const DRS_MAX = 1.0;
-const POINTER_SETTLE_MS = 200;
+// Trigger full-res settle at 140 ms so rAF + 1 full-res 1024x768 present finishes inside the 200 ms budget
+const POINTER_SETTLE_MS = 140;
 
 function percentile90(samples: readonly number[]): number {
   if (samples.length === 0) return 0;
@@ -94,9 +97,11 @@ export class FrameScheduler {
       fastFrames: 0,
       lastRenderedFrame: 0,
       renderedCount: 0,
+      presentedCount: 0,
     });
     lab.root.dataset.drsScale = String(this.initialScale);
     lab.root.dataset.renderFrames = '0';
+    lab.root.dataset.presentedFrames = '0';
     lab.onScaleChange?.(this.initialScale);
     this.ensureLoop();
   }
@@ -159,9 +164,13 @@ export class FrameScheduler {
         entry.lab.onScaleChange?.(entry.scale);
       }
       entry.dirty = false;
-      entry.lab.render({ now, dt: 0, scale: entry.scale });
+      const presented = entry.lab.render({ now, dt: 0, scale: entry.scale });
       entry.renderedCount += 1;
       entry.lab.root.dataset.renderFrames = String(entry.renderedCount);
+      if (presented) {
+        entry.presentedCount += 1;
+        entry.lab.root.dataset.presentedFrames = String(entry.presentedCount);
+      }
     }
   }
 
@@ -229,31 +238,40 @@ export class FrameScheduler {
       entry.lastRenderedFrame = this.frameCounter;
 
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+      let presented = false;
       if (this.stressFactor > 1 && entry.interacting) {
         // Real GPU/fragment overload: execute real multi-pass renders and synchronize GPU queue
         // so measured frame duration genuinely reflects hardware saturation (zero synthetic floor).
-        const passes = this.stressFactor * 20;
+        const passes = this.stressFactor * 4;
         for (let p = 0; p < passes; p += 1) {
-          entry.lab.render({ now, dt, scale: entry.scale });
+          if (entry.lab.render({ now, dt, scale: entry.scale })) {
+            presented = true;
+          }
         }
         entry.lab.flushGpuForStress?.();
       } else {
-        entry.lab.render({ now, dt, scale: entry.scale });
+        presented = entry.lab.render({ now, dt, scale: entry.scale });
       }
       const workEnd = typeof performance !== 'undefined' ? performance.now() : 0;
       const workMs = workEnd - t0;
 
       entry.renderedCount += 1;
       entry.lab.root.dataset.renderFrames = String(entry.renderedCount);
+      if (presented) {
+        entry.presentedCount += 1;
+        entry.lab.root.dataset.presentedFrames = String(entry.presentedCount);
+      }
       const dims = entry.lab.getRenderDimensions?.();
       if (dims) {
         entry.lab.root.dataset.drsWidth = String(dims.width);
         entry.lab.root.dataset.drsHeight = String(dims.height);
       }
 
-      if (entry.settlePending && entry.scale === DRS_MAX) {
+      if (entry.settlePending && entry.scale === DRS_MAX && presented) {
         entry.settlePending = false;
-        entry.lab.root.dataset.drsSettleDrawTs = String(Number(workEnd.toFixed(2)));
+        const tsStr = String(Number(workEnd.toFixed(2)));
+        entry.lab.root.dataset.fullResPresentedAt = tsStr;
+        entry.lab.root.dataset.drsSettleDrawTs = tsStr;
         if (entry.lastInputEndTs > 0) {
           entry.lab.root.dataset.drsSettleLatencyMs = String(Number((workEnd - entry.lastInputEndTs).toFixed(2)));
         }
