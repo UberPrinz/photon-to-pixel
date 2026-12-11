@@ -49,9 +49,84 @@ const RUNTIME_STRINGS: Record<Locale, Record<string, string>> = {
 };
 
 const CAPS_KEY = 'ptp:caps:v1';
+const CHAIN_KEY = 'ptp:chain:v1';
 const HANDOFF_KEY = 'ptp:labstate:v1';
 const HANDOFF_TTL_MS = 10 * 60 * 1000;
 const MOUNT_TIMEOUT_MS = 5000;
+
+function persistChainOverride(
+  labId: LabId,
+  params: Readonly<Record<string, ParamValue>>,
+  changedKeys: readonly string[],
+): void {
+  if (typeof localStorage === 'undefined') return;
+  const patch: Record<string, number> = {};
+
+  if (
+    changedKeys.includes('fNumber')
+    && (
+      labId === 'ch2.raytrace-double-gauss'
+      || labId === 'ch2.airy-mtf'
+      || labId === 'ch3.iris-bokeh'
+      || labId === 'ch4.metering-equivalence'
+      || labId === 'ch4.focal-plane-shutter'
+    )
+    && typeof params.fNumber === 'number'
+    && params.fNumber >= 1
+    && params.fNumber <= 64
+  ) {
+    patch.fNumber = Number(params.fNumber.toFixed(2));
+  }
+
+  if (
+    changedKeys.includes('exposure_ms')
+    && (labId === 'ch4.focal-plane-shutter' || labId === 'ch4.rolling-global')
+    && typeof params.exposure_ms === 'number'
+  ) {
+    const s = params.exposure_ms / 1000;
+    if (s >= 1 / 32000 && s <= 30) patch.shutter_s = Number(s.toFixed(6));
+  }
+
+  if (
+    changedKeys.includes('exposure_s')
+    && labId === 'ch5.dcg-ptc'
+    && typeof params.exposure_s === 'number'
+    && params.exposure_s >= 1 / 32000
+    && params.exposure_s <= 30
+  ) {
+    patch.shutter_s = Number(params.exposure_s.toFixed(6));
+  }
+
+  if (
+    changedKeys.includes('iso')
+    && labId === 'ch5.dcg-ptc'
+    && typeof params.iso === 'number'
+    && params.iso >= 25
+    && params.iso <= 409600
+  ) {
+    patch.iso = Math.round(params.iso);
+  }
+
+  if (
+    (changedKeys.includes('illuminant_K') && labId === 'ch7.ccm-noise' && typeof params.illuminant_K === 'number')
+    || (changedKeys.includes('temperature_K') && labId === 'ch1.blackbody-spectrum' && typeof params.temperature_K === 'number')
+  ) {
+    const k = labId === 'ch7.ccm-noise' ? (params.illuminant_K as number) : (params.temperature_K as number);
+    if (k >= 2000 && k <= 12000) patch.wbK = Math.round(k);
+  }
+
+  if (Object.keys(patch).length === 0) return;
+
+  try {
+    const raw = localStorage.getItem(CHAIN_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const merged = { ...(prev && typeof prev === 'object' ? prev : {}), ...patch };
+    localStorage.setItem(CHAIN_KEY, JSON.stringify(merged));
+    window.dispatchEvent(new CustomEvent('ptp:chainchange'));
+  } catch {
+    // Ignore storage error
+  }
+}
 
 interface LabInstance {
   labId: LabId;
@@ -271,7 +346,19 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
         }
         const valEl = inst.root.querySelector<HTMLElement>(`[data-param-val="${key}"]`);
         if (valEl) {
-          const suffix = spec.unit === 'none' ? '' : ` ${spec.unit}`;
+          const suffix = spec.unit === 'none'
+            ? ''
+            : spec.unit === 'pct'
+              ? '%'
+              : spec.unit === 'deg'
+                ? '°'
+                : spec.unit === 'x'
+                  ? '×'
+                  : spec.unit === 'um'
+                    ? ' µm'
+                    : spec.unit === 'cd/m2'
+                      ? ' cd/m²'
+                      : ` ${spec.unit}`;
           valEl.textContent = `${val}${suffix}`;
         }
       } else if (spec.type === 'enum' && typeof val === 'string') {
@@ -299,6 +386,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
         input.addEventListener('pointercancel', () => scheduler.setInteracting(inst.labId, false));
         input.addEventListener('input', () => {
           store.set({ [key]: Number(input.value) }, 'input');
+          persistChainOverride(inst.labId, store.get(), [key]);
         });
       } else if (spec.type === 'enum') {
         const btns = inst.root.querySelectorAll<HTMLButtonElement>(`button[data-param="${key}"]`);
@@ -321,7 +409,13 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     for (const presetBtn of inst.root.querySelectorAll<HTMLButtonElement>('[data-preset-id]')) {
       presetBtn.addEventListener('click', () => {
         const pid = presetBtn.dataset.presetId;
-        if (pid) store.applyPreset(pid);
+        if (pid) {
+          const prev = store.get();
+          store.applyPreset(pid);
+          const next = store.get();
+          const changed = Object.keys(next).filter((k) => next[k] !== prev[k]);
+          if (changed.length > 0) persistChainOverride(inst.labId, next, changed);
+        }
       });
     }
 
@@ -497,6 +591,22 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     )
     : null;
 
+  const evictObserver = typeof IntersectionObserver !== 'undefined'
+    ? new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) continue;
+          const id = (entry.target as HTMLElement).dataset.labId as LabId | undefined;
+          if (!id) continue;
+          const inst = instances.get(id);
+          if (!inst || inst.state !== 'suspended') continue;
+          transition(inst, 'evicted', 'FAR_OFFSCREEN');
+        }
+      },
+      { rootMargin: '300% 0px' },
+    )
+    : null;
+
   for (const el of document.querySelectorAll<HTMLElement>('[data-lab-id]')) {
     const labId = el.dataset.labId as LabId | undefined;
     if (!labId) continue;
@@ -515,6 +625,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     instances.set(labId, inst);
     preloadObserver?.observe(el);
     activeObserver?.observe(el);
+    evictObserver?.observe(el);
   }
 
   reducedQuery?.addEventListener('change', (ev) => {
@@ -547,6 +658,7 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     disposeAll() {
       preloadObserver?.disconnect();
       activeObserver?.disconnect();
+      evictObserver?.disconnect();
       for (const inst of instances.values()) {
         scheduler.unregister(inst.labId);
         try { inst.view?.dispose(); } catch { /* isolated */ }

@@ -1,14 +1,18 @@
-import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
-const dir = path.join(process.cwd(), 'tests/perf');
-if (!existsSync(dir)) {
-  console.log('[bench:perf] Full 30-lab / 22-page perf suite runs in M5 final closeout.');
-  process.exit(0);
+const ROOT = process.cwd();
+const scripts = [
+  path.join(ROOT, 'tests/perf/load.mjs'),
+  path.join(ROOT, 'tests/perf/fps.mjs'),
+];
+
+for (const script of scripts) {
+  const run = spawnSync(process.execPath, [script, ...process.argv.slice(2)], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+  if (run.status !== 0) {
+    process.exit(run.status ?? 1);
+  }
 }
-const run = spawnSync('npx', ['playwright', 'test', 'tests/perf', ...process.argv.slice(2)], {
-  stdio: 'inherit',
-  shell: true,
-});
-process.exit(run.status ?? 1);

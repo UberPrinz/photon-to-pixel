@@ -79,31 +79,17 @@ const chapterHref = (slug: string) => (locale === 'en' ? withBase(`en/${slug}/`)
     <ol class="ptp-atlas-grid">
       {CHAPTERS.map((ch) => (
         <li class="ptp-atlas-item">
-          {ch.implemented ? (
-            <a class="ptp-chapter-card ptp-chapter-card--live" href={chapterHref(ch.slug)}>
-              <div class="ptp-chapter-card-top">
-                <span class="ptp-chapter-num ptp-mono">CH.{ch.code}</span>
-                <span class="ptp-lab-pill">{ch.labsCount} LABS{ch.figures.length ? ` · ${ch.figures.length} ISO` : ''}</span>
-              </div>
-              <h3 class="ptp-chapter-card-title">{t(ch.titleKey)}</h3>
-              <p class="ptp-chapter-card-sub">{t(ch.subKey)}</p>
-              <div class="ptp-chapter-card-foot">
-                <span class="ptp-mono ptp-chapter-status ptp-chapter-status--live">{t('cover.statusLive')} →</span>
-              </div>
-            </a>
-          ) : (
-            <div class="ptp-chapter-card ptp-chapter-card--planned" aria-disabled="true">
-              <div class="ptp-chapter-card-top">
-                <span class="ptp-chapter-num ptp-mono">CH.{ch.code}</span>
-                <span class="ptp-lab-pill">{ch.labsCount} LABS{ch.figures.length ? ` · ${ch.figures.length} ISO` : ''}</span>
-              </div>
-              <h3 class="ptp-chapter-card-title">{t(ch.titleKey)}</h3>
-              <p class="ptp-chapter-card-sub">{t(ch.subKey)}</p>
-              <div class="ptp-chapter-card-foot">
-                <span class="ptp-mono ptp-chapter-status">{t('cover.statusPlanned')}</span>
-              </div>
+          <a class="ptp-chapter-card ptp-chapter-card--live" href={chapterHref(ch.slug)}>
+            <div class="ptp-chapter-card-top">
+              <span class="ptp-chapter-num ptp-mono">CH.{ch.code}</span>
+              <span class="ptp-lab-pill">{ch.labsCount} LABS{ch.figures.length ? ` · ${ch.figures.length} ISO` : ''}</span>
             </div>
-          )}
+            <h3 class="ptp-chapter-card-title">{t(ch.titleKey)}</h3>
+            <p class="ptp-chapter-card-sub">{t(ch.subKey)}</p>
+            <div class="ptp-chapter-card-foot">
+              <span class="ptp-mono ptp-chapter-status ptp-chapter-status--live">{t('cover.statusLive')} →</span>
+            </div>
+          </a>
         </li>
       ))}
     </ol>

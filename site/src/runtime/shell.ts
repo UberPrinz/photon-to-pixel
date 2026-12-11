@@ -46,26 +46,40 @@ function findNearestAnchorId(): string {
   return bestId;
 }
 
-async function applyReferenceShotOverrides(): Promise<void> {
+async function applyReferenceShotOverrides(forceReset = false): Promise<void> {
+  const cards = document.querySelectorAll<HTMLElement>('[data-reference-shot]');
+  if (cards.length === 0) return;
   try {
     const raw = localStorage.getItem(CHAIN_KEY);
-    if (!raw) return;
+    if (!raw && !forceReset) return;
     const { REFERENCE_SHOT, sanitizeReferenceShot } = await import('@ptp/physics');
-    const parsed: unknown = JSON.parse(raw);
-    const overrides = sanitizeReferenceShot(parsed);
+    const overrides = raw ? sanitizeReferenceShot(JSON.parse(raw)) : {};
     const merged = { ...REFERENCE_SHOT, ...overrides };
+    const hasOverrides = Object.keys(overrides).length > 0;
 
     const setField = (field: string, value: string) => {
       for (const el of document.querySelectorAll<HTMLElement>(`[data-ref-field="${field}"]`)) {
         el.textContent = value;
       }
     };
-    if (overrides.fNumber !== undefined) setField('fNumber', `f/${merged.fNumber}`);
-    if (overrides.iso !== undefined) setField('iso', `ISO ${merged.iso}`);
-    if (overrides.wbK !== undefined) setField('wbK', `${merged.wbK} K`);
-    if (overrides.shutter_s !== undefined) {
-      const denom = merged.shutter_s < 1 ? `1/${Math.round(1 / merged.shutter_s)} s` : `${merged.shutter_s} s`;
-      setField('shutter_s', denom);
+    setField('fNumber', `f/${Number(merged.fNumber.toFixed(2))}`);
+    setField('iso', `ISO ${Math.round(merged.iso)}`);
+    setField(
+      'wbK',
+      overrides.wbK !== undefined
+        ? `${Math.round(merged.wbK)} K`
+        : `${REFERENCE_SHOT.wbK} K (${REFERENCE_SHOT.whitePoint})`,
+    );
+    const shutterText = merged.shutter_s < 0.5
+      ? `1/${Math.max(1, Math.round(1 / merged.shutter_s))} s`
+      : `${Number(merged.shutter_s.toFixed(2))} s`;
+    setField('shutter_s', shutterText);
+
+    for (const badge of document.querySelectorAll<HTMLElement>('[data-ref-synced]')) {
+      badge.hidden = !hasOverrides;
+    }
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-ref-reset]')) {
+      btn.hidden = !hasOverrides;
     }
   } catch {
     logEvent({ level: 'warn', code: 'CHAIN_OVERRIDE_INVALID' });
@@ -94,8 +108,21 @@ export function initShell(): void {
   document.body.dataset.theme = theme;
   syncPosterThemes(theme);
 
-  // Apply persisted reference shot overrides safely
+  // Apply persisted reference shot overrides safely & react to live updates/resets
   void applyReferenceShotOverrides();
+  window.addEventListener('ptp:chainchange', () => {
+    void applyReferenceShotOverrides();
+  });
+  for (const resetBtn of document.querySelectorAll<HTMLButtonElement>('[data-ref-reset]')) {
+    resetBtn.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(CHAIN_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      void applyReferenceShotOverrides(true);
+    });
+  }
 
   // Initialize lab runtime and debug hook
   runtimeController = initLabRuntime(locale, theme);

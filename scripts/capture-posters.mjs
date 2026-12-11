@@ -61,7 +61,7 @@ const browser = await chromium.launch({
   args: ['--headless=new', '--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'],
 });
 
-// Capture all implemented WebGL2 lab posters (M2 now; M3/M4 append here as chapters land)
+// Capture all WebGL2 lab posters across Ch.1-Ch.9
 const ALL_TARGETS = [
   { labId: 'ch1.cones-metamerism', route: '/ch01-light-vision/', selector: '[data-lab-id="ch1.cones-metamerism"] [data-lab-canvas]' },
   { labId: 'ch2.raytrace-double-gauss', route: '/ch02-lens-optics/', selector: '[data-lab-id="ch2.raytrace-double-gauss"] [data-lab-canvas]' },
@@ -71,6 +71,19 @@ const ALL_TARGETS = [
   { labId: 'ch3.iris-bokeh', route: '/ch03-aperture-af-is/', selector: '[data-lab-id="ch3.iris-bokeh"] [data-lab-canvas]' },
   { labId: 'ch3.pdaf-cdaf', route: '/ch03-aperture-af-is/', selector: '[data-lab-id="ch3.pdaf-cdaf"] .ptp-iso-stage' },
   { labId: 'ch3.ibis-stage', route: '/ch03-aperture-af-is/', selector: '[data-lab-id="ch3.ibis-stage"] [data-lab-canvas]' },
+  { labId: 'ch4.rolling-global', route: '/ch04-exposure-shutter/', selector: '[data-lab-id="ch4.rolling-global"] [data-lab-canvas]' },
+  { labId: 'ch5.pixel-stack-cds', route: '/ch05-cmos-sensor/', selector: '[data-lab-id="ch5.pixel-stack-cds"] .ptp-iso-stage' },
+  { labId: 'ch5.dcg-ptc', route: '/ch05-cmos-sensor/', selector: '[data-lab-id="ch5.dcg-ptc"] [data-lab-canvas]' },
+  { labId: 'ch6.raw-frontend', route: '/ch06-raw-isp-frontend/', selector: '[data-lab-id="ch6.raw-frontend"] [data-lab-canvas]' },
+  { labId: 'ch7.awb-magenta', route: '/ch07-color-reconstruction/', selector: '[data-lab-id="ch7.awb-magenta"] [data-lab-canvas]' },
+  { labId: 'ch7.demosaic-arena', route: '/ch07-color-reconstruction/', selector: '[data-lab-id="ch7.demosaic-arena"] [data-lab-canvas]' },
+  { labId: 'ch7.ccm-noise', route: '/ch07-color-reconstruction/', selector: '[data-lab-id="ch7.ccm-noise"] [data-lab-canvas]' },
+  { labId: 'ch7.lut-isp-pipeline', route: '/ch07-color-reconstruction/', selector: '[data-lab-id="ch7.lut-isp-pipeline"] [data-lab-canvas]' },
+  { labId: 'ch8.bilateral-usm', route: '/ch08-computational-hdr/', selector: '[data-lab-id="ch8.bilateral-usm"] [data-lab-canvas]' },
+  { labId: 'ch8.tmo-arena', route: '/ch08-computational-hdr/', selector: '[data-lab-id="ch8.tmo-arena"] [data-lab-canvas]' },
+  { labId: 'ch9.ycbcr-subsampling', route: '/ch09-codec-display/', selector: '[data-lab-id="ch9.ycbcr-subsampling"] [data-lab-canvas]' },
+  { labId: 'ch9.gainmap-hdr', route: '/ch09-codec-display/', selector: '[data-lab-id="ch9.gainmap-hdr"] [data-lab-canvas]' },
+  { labId: 'ch9.display-microscope', route: '/ch09-codec-display/', selector: '[data-lab-id="ch9.display-microscope"] [data-lab-canvas]' },
 ];
 
 const targets = ALL_TARGETS.filter((t) => existsSync(path.join(DIST_DIR, t.route.replace(/^\//, ''), 'index.html')));

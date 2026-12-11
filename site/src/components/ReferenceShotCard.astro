@@ -28,7 +28,13 @@ const items = [
       <p class="ptp-kicker">{t('cover.refShotSubtitle')}</p>
       <h2 id="refshot-heading" class="ptp-refshot-title">{t('cover.refShotTitle')}</h2>
     </div>
-    <span class="ptp-lab-pill ptp-mono">SSOT · Float64</span>
+    <div class="ptp-refshot-meta">
+      <span class="ptp-lab-pill ptp-mono" data-ref-synced hidden>{t('cover.refShotSynced')}</span>
+      <button type="button" class="ptp-btn ptp-btn-ghost ptp-refshot-reset" data-ref-reset hidden data-fit>
+        {t('cover.refShotReset')}
+      </button>
+      <span class="ptp-lab-pill ptp-mono">SSOT · Float64</span>
+    </div>
   </div>
   <dl class="ptp-refshot-grid">
     {items.map((item) => (
@@ -68,6 +74,19 @@ const items = [
     padding: 0;
     border: none;
     font-size: 1.15rem;
+  }
+
+  .ptp-refshot-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .ptp-refshot-reset {
+    font-size: 0.72rem;
+    padding: 0.18rem 0.55rem;
+    min-height: 26px;
   }
 
   .ptp-refshot-grid {

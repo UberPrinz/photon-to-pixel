@@ -6,7 +6,7 @@
   venue: Reviews of Modern Physics, 93(2), 025010
   note_zh: 精确定义光速 c、普朗克常数 h 与玻尔兹曼常数 k_B，用于 Planck 黑体辐射与单光子能量计算。
   note_en: Exact SI definitions of c, h, and k_B used for Planck radiation and photon energy calculations.
-  chapters: [specimen, ch01]
+  chapters: [ch01]
 
 - id: rayleigh-1879
   authors: Rayleigh, Lord (J. W. Strutt)
@@ -15,7 +15,7 @@
   venue: Philosophical Magazine, Series 5, 8(49), 261–274
   note_zh: 提出圆形光圈衍射分辨率判据 r₁ = 1.22 λ N 与艾里斑分辨极限。
   note_en: Establishes the circular aperture diffraction criterion r₁ = 1.22 λ N and Rayleigh resolution limit.
-  chapters: [specimen, ch02]
+  chapters: [ch02]
 
 - id: rayleigh-1891
   authors: Rayleigh, Lord (J. W. Strutt)
@@ -51,7 +51,7 @@
   venue: U.S. Patent No. 2,673,491 (Voigtländer AG)
   note_zh: 经典 6 片 4 组 50 mm f/2 Double-Gauss 光学处方蓝本。
   note_en: Classic 6-element 4-group 50 mm f/2 Double-Gauss lens prescription.
-  chapters: [specimen, ch02]
+  chapters: [ch02]
 
 - id: born-wolf-1999
   authors: Born, M., & Wolf, E.
@@ -60,7 +60,7 @@
   venue: Cambridge University Press
   note_zh: Airy 衍射解析式与多层光学薄膜 2×2 特征矩阵理论。
   note_en: Analytic Airy diffraction pattern and 2×2 thin-film characteristic matrix theory.
-  chapters: [specimen, ch02]
+  chapters: [ch02]
 
 - id: goodman-2017
   authors: Goodman, J. W.
@@ -69,4 +69,4 @@
   venue: W. H. Freeman
   note_zh: 非相干圆形光圈衍射极限 MTF 解析公式与截止频率 νc = 1/(λ N)。
   note_en: Diffraction-limited incoherent circular aperture MTF and cutoff frequency νc = 1/(λ N).
-  chapters: [specimen, ch02]
+  chapters: [ch02]

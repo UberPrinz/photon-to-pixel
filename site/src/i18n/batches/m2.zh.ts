@@ -2,7 +2,7 @@
 export const m2Zh = {
   'nav.startReading': '从第 1 章读起',
   'cover.ctaStart': '开启第 1 章：光与人眼视觉',
-  'cover.statusLive': '已上线 · 点击进入',
+  'cover.statusLive': '阅读本章',
   'cover.readChapter': '阅读本章',
   'lab.statusLiveC2d': '实时物理求解',
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { REFERENCE_SHOT, sanitizeReferenceShot } from '@ptp/physics';
 import { manifest as airySpecimen } from '../../site/src/labs/ch2.airy-mtf/manifest.ts';
 
-describe('REFERENCE_SHOT SSOT & specimen manifest parity', () => {
+describe('REFERENCE_SHOT SSOT & ch2.airy-mtf manifest parity', () => {
   it('enforces ReferenceShot constants and sanitizes out-of-range overrides', () => {
     expect(REFERENCE_SHOT.focalLength_mm).toBe(50);
     expect(REFERENCE_SHOT.fNumber).toBe(2);

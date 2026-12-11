@@ -11,7 +11,7 @@ const base = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/
 export default defineConfig({
   base,
   output: 'static',
-  outDir: '../dist',
+  outDir: process.env.PTP_OUT_DIR ?? '../dist',
   trailingSlash: 'always',
   build: {
     format: 'directory',

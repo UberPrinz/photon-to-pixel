@@ -4,7 +4,7 @@ import { getTranslator, mirrorPath, withBase } from '../i18n/index';
 
 export interface Props {
   locale: Locale;
-  currentNav?: 'atlas' | 'specimen' | 'references' | undefined;
+  currentNav?: 'atlas' | 'chapter' | 'references' | undefined;
 }
 
 const { locale, currentNav } = Astro.props;
@@ -33,7 +33,7 @@ const langHref = mirrorPath(Astro.url.pathname, targetLocale);
       <a class="ptp-nav-link" href={homeHref} aria-current={currentNav === 'atlas' ? 'page' : undefined} data-fit>
         {t('nav.atlas')}
       </a>
-      <a class="ptp-nav-link ptp-nav-link--start" href={ch1Href} aria-current={currentNav === 'specimen' ? 'page' : undefined} data-fit>
+      <a class="ptp-nav-link ptp-nav-link--start" href={ch1Href} aria-current={currentNav === 'chapter' ? 'page' : undefined} data-fit>
         {t('nav.startReading')}
       </a>
       <a class="ptp-nav-link" href={refsHref} aria-current={currentNav === 'references' ? 'page' : undefined} data-fit>

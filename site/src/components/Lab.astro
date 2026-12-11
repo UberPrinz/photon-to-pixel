@@ -212,7 +212,19 @@ const glPaneClass = surfaceKind === 'paper'
       {(Object.entries(manifest.params) as [string, ParamSpec<ParamValue, I18nKey>][]).map(([key, spec]) => {
         if (spec.type === 'number') {
           const pct = ((spec.default - spec.min) / Math.max(1e-9, spec.max - spec.min)) * 100;
-          const unitSuffix = spec.unit === 'none' ? '' : ` ${spec.unit}`;
+          const unitSuffix = spec.unit === 'none'
+            ? ''
+            : spec.unit === 'pct'
+              ? '%'
+              : spec.unit === 'deg'
+                ? '°'
+                : spec.unit === 'x'
+                  ? '×'
+                  : spec.unit === 'um'
+                    ? ' µm'
+                    : spec.unit === 'cd/m2'
+                      ? ' cd/m²'
+                      : ` ${spec.unit}`;
           return (
             <div class="ptp-control-row">
               <div class="ptp-control-head">

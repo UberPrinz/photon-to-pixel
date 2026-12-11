@@ -27,8 +27,9 @@ export function mirrorPath(pathname: string, targetLocale: Locale, baseUrl: stri
   if (!rel.startsWith('/')) rel = `/${rel}`;
   const isEn = rel === '/en' || rel === '/en/' || rel.startsWith('/en/');
   const stripped = isEn ? (rel.replace(/^\/en(?=\/|$)/, '') || '/') : rel;
+  const normalized = /^\/404(?:\.html|\/)?$/.test(stripped) ? '/' : stripped;
   const targetRel = targetLocale === 'en'
-    ? (stripped === '/' ? '/en/' : `/en${stripped}`)
-    : stripped;
+    ? (normalized === '/' ? '/en/' : `/en${normalized}`)
+    : normalized;
   return withBase(targetRel, cleanBase);
 }

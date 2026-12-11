@@ -126,7 +126,7 @@
 
 /* Segmented Enum Control */
 .ptp-segmented {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
@@ -136,10 +136,11 @@
 }
 
 .ptp-segmented .ptp-btn {
+  flex: 1 1 auto;
   border-color: transparent;
   background: transparent;
   min-height: 28px;
-  padding: 0.2rem 0.6rem;
+  padding: 0.22rem 0.58rem;
 }
 
 .ptp-segmented .ptp-btn[aria-pressed='true'] {

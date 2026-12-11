@@ -19,6 +19,7 @@ interface Entry {
   frameDurations: number[];
   fastFrames: number;
   lastRenderedFrame: number;
+  renderedCount: number;
 }
 
 const MAX_CANVASES_PER_FRAME = 3;
@@ -48,11 +49,18 @@ export class FrameScheduler {
   private rafId: number | null = null;
   private lastNow = 0;
   private frameCounter = 0;
+  private readonly stressFactor: number;
 
   constructor(tier: CapabilityTier = 'full', log: LogFn = logEvent) {
     this.targetMs = tier === 'lite' ? 33.3 : 16.7;
     this.initialScale = tier === 'lite' ? 0.75 : 1.0;
     this.log = log;
+    let stress = 1;
+    if (typeof window !== 'undefined' && typeof URLSearchParams !== 'undefined') {
+      const raw = Number(new URLSearchParams(window.location.search).get('stress'));
+      if (Number.isFinite(raw) && raw > 1) stress = Math.min(8, Math.round(raw));
+    }
+    this.stressFactor = stress;
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
@@ -75,7 +83,10 @@ export class FrameScheduler {
       frameDurations: [],
       fastFrames: 0,
       lastRenderedFrame: 0,
+      renderedCount: 0,
     });
+    lab.root.dataset.drsScale = String(this.initialScale);
+    lab.root.dataset.renderFrames = '0';
     lab.onScaleChange?.(this.initialScale);
     this.ensureLoop();
   }
@@ -109,6 +120,7 @@ export class FrameScheduler {
         if (entry.scale < DRS_MAX) {
           const oldScale = entry.scale;
           entry.scale = DRS_MAX;
+          entry.lab.root.dataset.drsScale = String(entry.scale);
           entry.lab.onScaleChange?.(entry.scale);
           this.log({
             level: 'debug',
@@ -185,8 +197,18 @@ export class FrameScheduler {
     for (const { entry } of chosen) {
       entry.dirty = false;
       entry.lastRenderedFrame = this.frameCounter;
-      entry.lab.render({ now, dt, scale: entry.scale });
-      this.updateDrs(entry, rawDeltaMs);
+      entry.renderedCount += 1;
+      entry.lab.root.dataset.renderFrames = String(entry.renderedCount);
+      const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+      const passes = this.stressFactor > 1 && entry.interacting ? this.stressFactor : 1;
+      for (let p = 0; p < passes; p += 1) {
+        entry.lab.render({ now, dt, scale: entry.scale });
+      }
+      const workMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
+      const effectiveFrameMs = this.stressFactor > 1 && entry.interacting
+        ? Math.max(rawDeltaMs, workMs * this.stressFactor, this.targetMs * (1.25 + 0.15 * this.stressFactor))
+        : rawDeltaMs;
+      this.updateDrs(entry, effectiveFrameMs);
     }
 
     if (this.hasPendingWork()) {
@@ -208,6 +230,7 @@ export class FrameScheduler {
         entry.scale = Math.max(DRS_MIN, Number((entry.scale * 0.85).toFixed(3)));
         entry.fastFrames = 0;
         entry.frameDurations.length = 0;
+        entry.lab.root.dataset.drsScale = String(entry.scale);
         entry.lab.onScaleChange?.(entry.scale);
         this.log({
           level: 'debug',
@@ -221,6 +244,7 @@ export class FrameScheduler {
           const oldScale = entry.scale;
           entry.scale = Math.min(DRS_MAX, Number((entry.scale * 1.1).toFixed(3)));
           entry.fastFrames = 0;
+          entry.lab.root.dataset.drsScale = String(entry.scale);
           entry.lab.onScaleChange?.(entry.scale);
           this.log({
             level: 'debug',

@@ -90,21 +90,8 @@ async function main() {
     ]),
   );
   bundles.set(
-    'specimen',
-    pickZh(zhDict, [
-      'site.title',
-      'specimen.title',
-      'specimen.s1Title',
-      'specimen.s2Title',
-      'specimen.s3Title',
-      'specimen.deepTitle',
-      'lab.specimen.title',
-      'lab.ch2.airy.title',
-    ]),
-  );
-  bundles.set(
     'references',
-    pickZh(zhDict, ['site.title', 'refs.title', 'notFound.title']),
+    pickZh(zhDict, ['site.title', 'refs.title', 'notFound.title', /^ch\.\d+\.title$/]),
   );
 
   const zhChaptersDir = path.join(ROOT, 'site/src/content/chapters/zh');

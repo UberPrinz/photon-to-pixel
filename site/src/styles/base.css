@@ -16,6 +16,17 @@ body {
   overflow-x: clip;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+section[id],
+h2[id],
+.ptp-lab[id],
+figure[id] {
+  scroll-margin-top: calc(var(--topbar-h) + 1.25rem);
+}
+
 img,
 svg,
 canvas {
@@ -407,6 +418,11 @@ canvas {
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
+}
+
+.ptp-control-row:has(> .ptp-toggle) {
+  justify-content: center;
+  padding-top: 0.45rem;
 }
 
 .ptp-control-head {

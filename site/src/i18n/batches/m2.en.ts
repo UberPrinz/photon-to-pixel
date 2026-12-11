@@ -4,7 +4,7 @@ import type { m2Zh } from './m2.zh';
 export const m2En = {
   'nav.startReading': 'Start Ch. 1',
   'cover.ctaStart': 'Start Ch. 1: Light & Vision',
-  'cover.statusLive': 'Live · Enter Chapter',
+  'cover.statusLive': 'Read Chapter',
   'cover.readChapter': 'Read Chapter',
   'lab.statusLiveC2d': 'Live Physics Solver',
 

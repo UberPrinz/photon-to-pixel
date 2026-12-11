@@ -1,7 +1,6 @@
 import type { AnatomyBuildResult } from '@ptp/lab-contract';
 
 export type AnatomyFigureName =
-  | 'fig00-specimen'
   | 'fig21-bench'
   | 'fig31-iris'
   | 'fig32-pdaf'
@@ -25,8 +24,6 @@ export function loadAnatomyFigure(name: AnatomyFigureName): Promise<BuiltAnatomy
 
   const promise = (async (): Promise<BuiltAnatomyFigure> => {
     switch (name) {
-      case 'fig00-specimen':
-        return (await import('./fig00-specimen/build.mjs')).build();
       case 'fig21-bench':
         return (await import('./fig21-bench/build.mjs')).build();
       case 'fig31-iris':
