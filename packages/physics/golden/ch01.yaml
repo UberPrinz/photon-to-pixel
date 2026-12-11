@@ -1,0 +1,6 @@
+- id: reference-shot
+  source: docs/specs/photon_to_pixel_arch.md §6.5
+  fn: chain/reference-shot#sanitizeReferenceShot
+  inputs: { fNumber: 2.8, shutter_s: 0.008, iso: 100, wbK: 6504, focalLength_mm: 85 }
+  expected: { fNumber: 2.8, shutter_s: 0.008, iso: 100, wbK: 6504 }
+  tol_abs: 1e-6

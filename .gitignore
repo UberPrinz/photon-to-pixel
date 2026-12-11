@@ -3,3 +3,8 @@ dist/
 .DS_Store
 *.local
 .dev-flow/
+.figures-preview/
+test-results/
+playwright-report/
+coverage/
+.cache/

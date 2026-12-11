@@ -1,0 +1,39 @@
+{
+  "name": "photon-to-pixel",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.17.0",
+  "workspaces": [
+    "packages/*",
+    "site"
+  ],
+  "scripts": {
+    "dev": "node scripts/await-site.mjs dev",
+    "build": "node scripts/await-site.mjs build",
+    "typecheck": "tsc --noEmit -p packages/lab-contract && tsc --noEmit -p packages/physics && tsc --noEmit -p packages/physics/test && tsc --noEmit -p packages/shader-kernels && npm run typecheck --workspace @ptp/site --if-present",
+    "lint:arch": "node scripts/lint-arch.mjs",
+    "test:physics": "npm test --workspace @ptp/physics",
+    "check:golden": "node scripts/check-golden-coverage.mjs",
+    "test:shaders": "npm test --workspace @ptp/shader-kernels",
+    "test:contract": "npm test --workspace @ptp/lab-contract",
+    "test:integration": "node scripts/await-site.mjs test:integration",
+    "check:i18n": "node scripts/await-site.mjs check:i18n",
+    "check:cites": "node scripts/await-site.mjs check:cites",
+    "check:fonts": "node scripts/await-site.mjs check:fonts",
+    "check:budget": "node scripts/await-site.mjs check:budget",
+    "figures:check": "node scripts/await-site.mjs figures:check",
+    "figures:lines": "node scripts/await-site.mjs figures:lines",
+    "posters:capture": "node scripts/await-site.mjs posters:capture",
+    "test:e2e": "node scripts/await-site.mjs test:e2e",
+    "test:screens": "node scripts/await-site.mjs test:screens",
+    "bench:perf": "node scripts/await-site.mjs bench:perf"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint": "^10.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "yaml": "^2.8.1"
+  }
+}

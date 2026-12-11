@@ -1,0 +1,15 @@
+{
+  "name": "@ptp/shader-kernels",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ptp/lab-contract": "0.0.0"
+  }
+}

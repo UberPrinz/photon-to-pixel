@@ -1,0 +1,16 @@
+{
+  "name": "@ptp/lab-contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./reference-shot": "./src/reference-shot.ts",
+    "./golden": "./src/golden.ts",
+    "./pixel": "./src/pixel.ts",
+    "./shader": "./src/shader.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}
