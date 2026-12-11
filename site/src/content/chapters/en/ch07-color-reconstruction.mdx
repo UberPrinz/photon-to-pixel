@@ -107,7 +107,7 @@ Physics extracts an unforgiving price here: **cross-channel subtraction cancels 
 <section id="s-7-4">
 ## 7.4 Tetrahedral 3D LUT & 8-Pass RAW→ISP Assembly
 
-A 3×3 matrix is globally rigid—it cannot warm sunlit highlights, cool deep shadows, and protect skin tones simultaneously. That is why film simulations and cinema color pipelines culminate in a <Term id="lut-3d" locale="en" />: a discrete 17×17×17 color lattice encoding arbitrary nonlinear RGB deformations.
+A 3×3 matrix is globally rigid—it cannot warm sunlit highlights, cool deep shadows, and protect skin tones simultaneously. That is why film simulations and cinema color pipelines culminate in a <Term id="lut-3d" locale="en" />: a discrete 33×33×33 color lattice encoding arbitrary nonlinear RGB deformations.
 
 How you interpolate between lattice points separates clean film science from muddy presets. **Trilinear interpolation** blends all 8 cube corners, leaking bold corner hue twists into neutral mid-grays. The industry gold standard, <Term id="tetrahedral-interp" locale="en" />, slices each cell along the neutral gray diagonal into 6 tetrahedra and reads just 4 corners—guaranteeing **exact neutral-axis invariance** no matter how stylized the surrounding palette becomes.
 

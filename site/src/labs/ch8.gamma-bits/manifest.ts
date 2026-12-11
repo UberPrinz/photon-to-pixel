@@ -90,7 +90,7 @@ export const manifest: LabManifest<GammaBitsParams, GammaBitsReadouts, I18nKey> 
       id: 'shadowCodes',
       labelKey: 'lab.ch8.gamma.readout.shadowCodes',
       unit: 'none',
-      format: (v) => `${Math.round(v)} codes`,
+      format: (v) => `@i18n:lab.ch8.gamma.state.codes|${Math.round(v)}`,
       kernel: 'display/toneMapping#srgbOetf',
       cites: ['iec-61966-2-1'],
     },

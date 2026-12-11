@@ -26,16 +26,27 @@ type ShaderKernelCollection = typeof import('@ptp/shader-kernels').shaderKernels
 let cachedShaderKernels: ShaderKernelCollection | null = null;
 let shaderKernelPromise: Promise<ShaderKernelCollection> | null = null;
 
-/** Lazily loads @ptp/shader-kernels so entry shell JS never bundles physics/GLSL tables upfront. */
+/** Lazily loads @ptp/shader-kernels; clears failed cache so retries or subsequent labs can recover. */
 export async function ensureShaderKernels(): Promise<void> {
   if (cachedShaderKernels) return;
   if (!shaderKernelPromise) {
-    shaderKernelPromise = import('@ptp/shader-kernels').then((m) => {
-      cachedShaderKernels = m.shaderKernels;
-      return m.shaderKernels;
-    });
+    shaderKernelPromise = import('@ptp/shader-kernels')
+      .then((m) => {
+        cachedShaderKernels = m.shaderKernels;
+        return m.shaderKernels;
+      })
+      .catch((err) => {
+        shaderKernelPromise = null;
+        throw err;
+      });
   }
   await shaderKernelPromise;
+}
+
+/** Test hook to reset cached shader kernels loader state. */
+export function resetShaderKernelsForTests(): void {
+  cachedShaderKernels = null;
+  shaderKernelPromise = null;
 }
 
 export class GpuError extends Error {
@@ -55,34 +66,65 @@ export class GpuError extends Error {
   }
 }
 
+export type ContextLostReason = 'CONTEXT_LOST' | 'CONTEXT_LOST_REPEAT' | 'CONTEXT_LOST_TIMEOUT';
+
+export interface Texture3DDesc {
+  key: string;
+  width: number;
+  height: number;
+  depth: number;
+  format: 'rgb32f' | 'rgba32f' | 'rgba16f' | 'rgba8';
+  recipe?: (gl: WebGL2RenderingContext, texture: TextureHandle) => void;
+}
+
 export interface GpuHubOptions {
   tier?: CapabilityTier;
   strategy?: GpuStrategy;
   log?: LogFn;
   onEvictRequest?: (neededBytes: number) => LabId | null;
-  onContextLost?: (labIds: LabId[], repeated: boolean) => void;
+  onSurfaceEvicted?: (labId: LabId) => void;
+  onContextLost?: (labIds: LabId[], repeated: boolean, reason?: ContextLostReason) => void;
   onContextRestored?: (labIds: LabId[]) => void;
   createHostCanvas?: () => HTMLCanvasElement;
+  contextRestoreTimeoutMs?: number;
+}
+
+interface GlContextState {
+  gl: WebGL2RenderingContext;
+  canvas: HTMLCanvasElement;
+  themeUbo: WebGLBuffer | null;
+  quadVbo: WebGLBuffer | null;
+  hasColorBufferFloat: boolean;
+  programs: Map<string, { src: ProgramSource; handle: WebGLProgram }>;
+  state: GpuState;
+  restoreTimer: ReturnType<typeof setTimeout> | null;
+  lostHandler: (event: Event) => void;
+  restoredHandler: () => void;
 }
 
 interface TrackedTexture {
   key: string;
-  desc: TextureDesc;
+  kind: '2d' | '3d';
+  desc2d?: TextureDesc;
+  desc3d?: Texture3DDesc;
   handle: WebGLTexture;
   bytes: number;
+  ctx: GlContextState;
 }
 
 interface TrackedFramebuffer {
   key: string;
   desc: FramebufferDesc;
   handle: WebGLFramebuffer;
+  ctx: GlContextState;
 }
 
 interface SurfaceRecord {
   labId: LabId;
   canvas: HTMLCanvasElement;
   ctx2d: CanvasRenderingContext2D | null;
-  dedicatedGl: WebGL2RenderingContext | null;
+  ctxState: GlContextState;
+  isDedicated: boolean;
   vao: WebGLVertexArrayObject | null;
   maxDpr: number;
   blend: 'screen' | 'normal';
@@ -102,14 +144,32 @@ const BYTES_PER_PIXEL: Record<TextureDesc['format'], number> = {
   rgba16f: 8,
 };
 
-const FULL_BUDGET_BYTES = 192 << 20; // 192 MB
-const LITE_BUDGET_BYTES = 96 << 20;  // 96 MB
+const BYTES_PER_VOXEL: Record<Texture3DDesc['format'], number> = {
+  rgb32f: 12,
+  rgba32f: 16,
+  rgba16f: 8,
+  rgba8: 4,
+};
+
+const FULL_BUDGET_BYTES = 192 << 20; // 192 MiB
+const LITE_BUDGET_BYTES = 96 << 20;  // 96 MiB
 const MAX_DEDICATED_CONTEXTS = 3;
 const CONTEXT_LOSS_WINDOW_MS = 60_000;
+const DEFAULT_CONTEXT_RESTORE_TIMEOUT_MS = 3_000;
 const MAX_HOST_DIM = 4096;
 
 // Strip legacy WebGL1 precision header from vendor GLSL_ISO for GLSL ES 3.00 compatibility
 const GLSL_ISO_ES3 = GLSL_ISO.replace(/^\s*precision\s+\w+\s+float\s*;\s*/m, '');
+
+function safeSessionSet(key: string, value: string): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore private browsing or denied storage getter
+  }
+}
 
 function resolveKernelLib(id: string): string {
   const kernels = cachedShaderKernels;
@@ -174,6 +234,25 @@ function detectRenderer(gl: WebGL2RenderingContext): string {
   return 'masked';
 }
 
+function resetPixelStore(gl: WebGL2RenderingContext): void {
+  if (typeof gl.pixelStorei !== 'function') return;
+  if (typeof gl.UNPACK_ALIGNMENT === 'number') gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  if (typeof gl.PACK_ALIGNMENT === 'number') gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
+  if (typeof gl.UNPACK_FLIP_Y_WEBGL === 'number') gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+  if (typeof gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL === 'number') gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+}
+
+function resetTextureUnits(gl: WebGL2RenderingContext): void {
+  if (typeof gl.activeTexture !== 'function' || typeof gl.TEXTURE0 !== 'number') return;
+  for (let i = 3; i >= 0; i -= 1) {
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    if (typeof gl.TEXTURE_3D === 'number') {
+      gl.bindTexture(gl.TEXTURE_3D, null);
+    }
+  }
+}
+
 export class PtpGpuHub implements GpuHub {
   private _state: GpuState = 'ready';
   private _strategy: GpuStrategy;
@@ -181,22 +260,21 @@ export class PtpGpuHub implements GpuHub {
   private readonly budgetBytes: number;
   private readonly log: LogFn;
   private readonly onEvictRequest?: (neededBytes: number) => LabId | null;
-  private readonly onContextLostCb?: (labIds: LabId[], repeated: boolean) => void;
+  private readonly onSurfaceEvicted?: (labId: LabId) => void;
+  private readonly onContextLostCb?: (labIds: LabId[], repeated: boolean, reason?: ContextLostReason) => void;
   private readonly onContextRestoredCb?: (labIds: LabId[]) => void;
   private readonly createHostCanvas: () => HTMLCanvasElement;
+  private readonly contextRestoreTimeoutMs: number;
 
-  private hostCanvas: HTMLCanvasElement | null = null;
-  private hostGl: WebGL2RenderingContext | null = null;
+  private hostCtx: GlContextState | null = null;
   private hostWidth = 1;
   private hostHeight = 1;
   private rendererName = 'none';
-  private hasColorBufferFloat = false;
-  private themeUbo: WebGLBuffer | null = null;
   private currentTheme: ThemeBlock = getThemeBlock('dark');
-  private quadVbo: WebGLBuffer | null = null;
+  private activeContextLabId: LabId | null = null;
+  private lastAcquiredLabId: LabId | null = null;
 
   private readonly surfaces = new Map<LabId, SurfaceRecord>();
-  private readonly programs = new Map<string, { src: ProgramSource; handle: WebGLProgram }>();
   private readonly texturesByLab = new Map<LabId, Map<string, TrackedTexture>>();
   private readonly fbosByLab = new Map<LabId, Map<string, TrackedFramebuffer>>();
   private readonly bytesByLab = new Map<LabId, number>();
@@ -211,9 +289,11 @@ export class PtpGpuHub implements GpuHub {
     this.budgetBytes = this.tier === 'lite' ? LITE_BUDGET_BYTES : FULL_BUDGET_BYTES;
     this.log = options.log ?? logEvent;
     if (options.onEvictRequest) this.onEvictRequest = options.onEvictRequest;
+    if (options.onSurfaceEvicted) this.onSurfaceEvicted = options.onSurfaceEvicted;
     if (options.onContextLost) this.onContextLostCb = options.onContextLost;
     if (options.onContextRestored) this.onContextRestoredCb = options.onContextRestored;
     this.createHostCanvas = options.createHostCanvas ?? (() => document.createElement('canvas'));
+    this.contextRestoreTimeoutMs = options.contextRestoreTimeoutMs ?? DEFAULT_CONTEXT_RESTORE_TIMEOUT_MS;
 
     if (this.tier === 'static') {
       this._state = 'failed';
@@ -224,9 +304,96 @@ export class PtpGpuHub implements GpuHub {
     return this._state;
   }
 
-  private ensureHostGl(): WebGL2RenderingContext | null {
+  /** Allows lab-runtime to scope `program()` calls to the exact lab currently mounting/restoring/rendering. */
+  setContextLab(labId: LabId | null): void {
+    this.activeContextLabId = labId;
+  }
+
+  hasFloatBuffers(labId?: LabId): boolean {
+    const ctx = labId ? this.surfaces.get(labId)?.ctxState : this.hostCtx;
+    return ctx?.hasColorBufferFloat ?? this.hostCtx?.hasColorBufferFloat ?? false;
+  }
+
+  private initContextBuffers(ctx: GlContextState): void {
+    const { gl } = ctx;
+    ctx.themeUbo = gl.createBuffer();
+    if (ctx.themeUbo) {
+      gl.bindBuffer(gl.UNIFORM_BUFFER, ctx.themeUbo);
+      gl.bufferData(gl.UNIFORM_BUFFER, packThemeBlockStd140(this.currentTheme), gl.DYNAMIC_DRAW);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ctx.themeUbo);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    }
+
+    ctx.quadVbo = gl.createBuffer();
+    if (ctx.quadVbo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, ctx.quadVbo);
+      // Full-screen oversized triangle (-1,-1), (3,-1), (-1,3)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    }
+  }
+
+  private createContextState(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, dedicatedLabId?: LabId): GlContextState {
+    if (this.rendererName === 'none') {
+      this.rendererName = detectRenderer(gl);
+    }
+    const lostHandler = (event: Event) => {
+      event.preventDefault();
+      this.handleContextLost(Date.now(), dedicatedLabId);
+    };
+    const restoredHandler = () => {
+      this.handleContextRestored(dedicatedLabId);
+    };
+    const ctx: GlContextState = {
+      gl,
+      canvas,
+      themeUbo: null,
+      quadVbo: null,
+      hasColorBufferFloat: Boolean(gl.getExtension('EXT_color_buffer_float')),
+      programs: new Map(),
+      state: 'ready',
+      restoreTimer: null,
+      lostHandler,
+      restoredHandler,
+    };
+    this.initContextBuffers(ctx);
+    canvas.addEventListener('webglcontextlost', lostHandler);
+    canvas.addEventListener('webglcontextrestored', restoredHandler);
+    return ctx;
+  }
+
+  private destroyContextState(ctx: GlContextState, loseContext = false): void {
+    if (ctx.restoreTimer) {
+      clearTimeout(ctx.restoreTimer);
+      ctx.restoreTimer = null;
+    }
+    ctx.canvas.removeEventListener?.('webglcontextlost', ctx.lostHandler);
+    ctx.canvas.removeEventListener?.('webglcontextrestored', ctx.restoredHandler);
+    const { gl } = ctx;
+    for (const entry of ctx.programs.values()) {
+      gl.deleteProgram?.(entry.handle);
+    }
+    ctx.programs.clear();
+    if (ctx.themeUbo) {
+      gl.deleteBuffer?.(ctx.themeUbo);
+      ctx.themeUbo = null;
+    }
+    if (ctx.quadVbo) {
+      gl.deleteBuffer?.(ctx.quadVbo);
+      ctx.quadVbo = null;
+    }
+    if (loseContext) {
+      try {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        // Ignore if extension unavailable
+      }
+    }
+  }
+
+  private ensureHostCtx(): GlContextState | null {
     if (this.tier === 'static' || this._state === 'failed') return null;
-    if (this.hostGl) return this.hostGl;
+    if (this.hostCtx) return this.hostCtx;
 
     const canvas = this.createHostCanvas();
     canvas.width = this.hostWidth;
@@ -247,56 +414,85 @@ export class PtpGpuHub implements GpuHub {
       return null;
     }
 
-    this.hostCanvas = canvas;
-    this.hostGl = gl;
-    this.rendererName = detectRenderer(gl);
-    this.hasColorBufferFloat = Boolean(gl.getExtension('EXT_color_buffer_float'));
-    this.initSharedBuffers(gl);
-    this.bindContextLossEvents(canvas);
-    return gl;
+    this.hostCtx = this.createContextState(canvas, gl);
+    return this.hostCtx;
   }
 
-  private initSharedBuffers(gl: WebGL2RenderingContext): void {
-    this.themeUbo = gl.createBuffer();
-    if (this.themeUbo) {
-      gl.bindBuffer(gl.UNIFORM_BUFFER, this.themeUbo);
-      gl.bufferData(gl.UNIFORM_BUFFER, packThemeBlockStd140(this.currentTheme), gl.DYNAMIC_DRAW);
-      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.themeUbo);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+  private createSurfaceVao(ctx: GlContextState): WebGLVertexArrayObject | null {
+    const { gl } = ctx;
+    const vao = gl.createVertexArray();
+    if (!vao) return null;
+    gl.bindVertexArray(vao);
+    if (ctx.quadVbo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, ctx.quadVbo);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     }
-
-    this.quadVbo = gl.createBuffer();
-    if (this.quadVbo) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo);
-      // Full-screen oversized triangle (-1,-1), (3,-1), (-1,3)
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    }
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return vao;
   }
 
-  private bindContextLossEvents(canvas: HTMLCanvasElement): void {
-    canvas.addEventListener('webglcontextlost', (event) => {
-      event.preventDefault();
-      this.handleContextLost();
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
-      this.handleContextRestored();
-    });
+  private getTargetContextState(labId?: LabId): GlContextState {
+    if (labId) {
+      const rec = this.surfaces.get(labId);
+      if (rec) return rec.ctxState;
+    }
+    if (this.activeContextLabId) {
+      const rec = this.surfaces.get(this.activeContextLabId);
+      if (rec) return rec.ctxState;
+    }
+    if (this.lastAcquiredLabId) {
+      const rec = this.surfaces.get(this.lastAcquiredLabId);
+      if (rec) return rec.ctxState;
+    }
+    if (this.hostCtx) return this.hostCtx;
+    if (this._strategy === 'shared-2d') {
+      const host = this.ensureHostCtx();
+      if (host) return host;
+    }
+    throw new GpuError('CONTEXT_UNAVAILABLE', `No WebGL2 context available for ${labId ?? 'hub'}`);
+  }
+
+  private affectedLabsForContext(dedicatedLabId?: LabId): LabId[] {
+    if (dedicatedLabId) {
+      return this.surfaces.has(dedicatedLabId) ? [dedicatedLabId] : [];
+    }
+    const ids: LabId[] = [];
+    for (const [id, rec] of this.surfaces.entries()) {
+      if (!rec.isDedicated) ids.push(id);
+    }
+    return ids.length > 0 ? ids : Array.from(this.surfaces.keys());
   }
 
   /** Exposed for deterministic integration testing & real browser events */
-  handleContextLost(now: number = Date.now()): void {
+  handleContextLost(now: number = Date.now(), dedicatedLabId?: LabId): void {
     this.lostCount += 1;
     this.lostTimestamps = this.lostTimestamps.filter((t) => now - t < CONTEXT_LOSS_WINDOW_MS);
     this.lostTimestamps.push(now);
 
     const repeated = this.lostTimestamps.length >= 2;
-    this._state = repeated ? 'failed' : 'lost';
+    const targetCtx = dedicatedLabId ? this.surfaces.get(dedicatedLabId)?.ctxState : this.hostCtx;
 
-    const affected = Array.from(this.surfaces.keys());
+    if (targetCtx?.restoreTimer) {
+      clearTimeout(targetCtx.restoreTimer);
+      targetCtx.restoreTimer = null;
+    }
+
+    if (repeated) {
+      this._state = 'failed';
+      if (targetCtx) targetCtx.state = 'failed';
+    } else {
+      if (!dedicatedLabId) this._state = 'lost';
+      if (targetCtx) targetCtx.state = 'lost';
+    }
+
+    const affected = this.affectedLabsForContext(dedicatedLabId);
+    const reason: ContextLostReason = repeated ? 'CONTEXT_LOST_REPEAT' : 'CONTEXT_LOST';
+
     this.log({
       level: 'warn',
-      code: repeated ? 'CONTEXT_LOST_REPEAT' : 'CONTEXT_LOST',
+      code: reason,
       context: {
         lostCount: this.lostCount,
         sinceLastLostMs: this.lostTimestamps.length >= 2
@@ -307,31 +503,58 @@ export class PtpGpuHub implements GpuHub {
       },
     });
 
-    if (repeated && typeof sessionStorage !== 'undefined') {
-      try {
-        sessionStorage.setItem('ptp:caps:v1', JSON.stringify({ tier: 'static', reason: 'CONTEXT_LOST_REPEAT' }));
-      } catch {
-        // Ignore private browsing storage failures
+    if (repeated) {
+      safeSessionSet('ptp:caps:v1', JSON.stringify({ tier: 'static', reason: 'CONTEXT_LOST_REPEAT' }));
+    } else if (targetCtx && this.contextRestoreTimeoutMs > 0) {
+      // Escalate to permanent session static if context does not restore within 3s
+      targetCtx.restoreTimer = setTimeout(() => {
+        targetCtx.restoreTimer = null;
+        if (targetCtx.state !== 'lost') return;
+        targetCtx.state = 'failed';
+        if (!dedicatedLabId) this._state = 'failed';
+        const timedOutLabs = this.affectedLabsForContext(dedicatedLabId);
+        this.log({
+          level: 'warn',
+          code: 'CONTEXT_LOST_TIMEOUT',
+          context: {
+            timeoutMs: this.contextRestoreTimeoutMs,
+            bytesAccounted: this.totalBytes,
+            labIds: timedOutLabs,
+          },
+        });
+        safeSessionSet('ptp:caps:v1', JSON.stringify({ tier: 'static', reason: 'CONTEXT_LOST_TIMEOUT' }));
+        this.onContextLostCb?.(timedOutLabs, true, 'CONTEXT_LOST_TIMEOUT');
+      }, this.contextRestoreTimeoutMs);
+    }
+
+    this.onContextLostCb?.(affected, repeated, reason);
+  }
+
+  handleContextRestored(dedicatedLabId?: LabId): void {
+    const targetCtx = dedicatedLabId ? this.surfaces.get(dedicatedLabId)?.ctxState : this.hostCtx;
+    if (!targetCtx) return;
+    if (this._state === 'failed' || targetCtx.state === 'failed') return;
+
+    if (targetCtx.restoreTimer) {
+      clearTimeout(targetCtx.restoreTimer);
+      targetCtx.restoreTimer = null;
+    }
+
+    const { gl } = targetCtx;
+    this.initContextBuffers(targetCtx);
+
+    const affected = this.affectedLabsForContext(dedicatedLabId);
+
+    // Recreate per-surface VAOs belonging to this context
+    for (const id of affected) {
+      const rec = this.surfaces.get(id);
+      if (rec && rec.ctxState === targetCtx) {
+        rec.vao = this.createSurfaceVao(targetCtx);
       }
     }
 
-    this.onContextLostCb?.(affected, repeated);
-  }
-
-  handleContextRestored(): void {
-    if (this._state === 'failed') return;
-    const gl = this.hostGl;
-    if (!gl) return;
-
-    this.initSharedBuffers(gl);
-
-    // Recreate per-surface VAOs
-    for (const rec of this.surfaces.values()) {
-      rec.vao = this.createSurfaceVao(gl);
-    }
-
-    // Recompile cached programs
-    for (const [key, entry] of this.programs.entries()) {
+    // Recompile cached programs on this context
+    for (const [key, entry] of targetCtx.programs.entries()) {
       try {
         entry.handle = this.compileProgram(gl, key, entry.src);
       } catch (err) {
@@ -339,34 +562,36 @@ export class PtpGpuHub implements GpuHub {
       }
     }
 
-    // Rebuild textures that declared a recipe
-    for (const map of this.texturesByLab.values()) {
+    // Rebuild 2D & 3D textures belonging to this context that declared a recipe
+    for (const id of affected) {
+      const map = this.texturesByLab.get(id);
+      if (!map) continue;
       for (const tex of map.values()) {
+        if (tex.ctx !== targetCtx) continue;
         const handle = gl.createTexture();
         if (!handle) continue;
         tex.handle = handle;
-        if (tex.desc.recipe) {
-          tex.desc.recipe(gl, handle);
+        resetPixelStore(gl);
+        if (tex.kind === '2d' && tex.desc2d?.recipe) {
+          tex.desc2d.recipe(gl, handle);
+        } else if (tex.kind === '3d' && tex.desc3d?.recipe) {
+          tex.desc3d.recipe(gl, handle);
         }
+        resetPixelStore(gl);
       }
     }
 
-    this._state = 'ready';
-    this.onContextRestoredCb?.(Array.from(this.surfaces.keys()));
+    targetCtx.state = 'ready';
+    if (!dedicatedLabId) this._state = 'ready';
+    this.onContextRestoredCb?.(affected);
   }
 
-  private createSurfaceVao(gl: WebGL2RenderingContext): WebGLVertexArrayObject | null {
-    const vao = gl.createVertexArray();
-    if (!vao) return null;
-    gl.bindVertexArray(vao);
-    if (this.quadVbo) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVbo);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  private countDedicatedSurfaces(): number {
+    let count = 0;
+    for (const rec of this.surfaces.values()) {
+      if (rec.isDedicated) count += 1;
     }
-    gl.bindVertexArray(null);
-    gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    return vao;
+    return count;
   }
 
   acquireSurface(o: GpuSurfaceOptions): RenderSurface | null {
@@ -375,27 +600,42 @@ export class PtpGpuHub implements GpuHub {
     const existing = this.surfaces.get(o.labId);
     if (existing) {
       existing.lastUsed = Date.now();
+      this.lastAcquiredLabId = o.labId;
       return existing.surface;
     }
 
     const dprCap = o.maxDpr ?? (this.tier === 'lite' ? 1.25 : 1.5);
 
     if (this._strategy === 'shared-2d') {
-      const gl = this.ensureHostGl();
-      if (!gl) return null;
+      const hostCtx = this.ensureHostCtx();
+      if (!hostCtx) return null;
 
       const ctx2d = o.canvas.getContext('2d', { alpha: true });
       if (!ctx2d) {
         // Automatic fallback to Strategy C (dedicated-gl)
         this._strategy = 'dedicated-gl';
         this.log({ level: 'warn', code: 'STRATEGY_FALLBACK', labId: o.labId, context: { to: 'dedicated-gl' } });
+        // If no shared-2d surfaces exist, release unused host GL context so active contexts stay <= 3
+        let hasShared = false;
+        for (const s of this.surfaces.values()) {
+          if (!s.isDedicated) {
+            hasShared = true;
+            break;
+          }
+        }
+        if (!hasShared && this.hostCtx) {
+          this.destroyContextState(this.hostCtx, true);
+          this.hostCtx = null;
+        }
       } else {
-        const vao = this.createSurfaceVao(gl);
+        const gl = hostCtx.gl;
+        const vao = this.createSurfaceVao(hostCtx);
         const rec: SurfaceRecord = {
           labId: o.labId,
           canvas: o.canvas,
           ctx2d,
-          dedicatedGl: null,
+          ctxState: hostCtx,
+          isDedicated: false,
           vao,
           maxDpr: dprCap,
           blend: o.blend,
@@ -422,13 +662,20 @@ export class PtpGpuHub implements GpuHub {
             }
           },
           begin: () => {
-            if (this._state !== 'ready' || !this.hostGl || !this.hostCanvas) return false;
+            if (this._state !== 'ready' || hostCtx.state !== 'ready' || !this.hostCtx) return false;
             rec.lastUsed = Date.now();
+            this.activeContextLabId = o.labId;
             this.ensureHostSize(rec.width, rec.height);
 
-            // Strict per-surface GL state isolation
+            // Strict per-surface GL state isolation (Strategy B)
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.bindVertexArray(rec.vao);
+            gl.useProgram?.(null);
+            resetTextureUnits(gl);
+            resetPixelStore(gl);
+            if (hostCtx.themeUbo) {
+              gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, hostCtx.themeUbo);
+            }
             gl.disable(gl.DEPTH_TEST);
             gl.disable(gl.STENCIL_TEST);
             gl.disable(gl.CULL_FACE);
@@ -443,17 +690,22 @@ export class PtpGpuHub implements GpuHub {
             return true;
           },
           end: () => {
-            if (!this.hostCanvas || !rec.ctx2d) return;
+            if (!this.hostCtx || !rec.ctx2d) return;
             gl.bindVertexArray(null);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.disable(gl.SCISSOR_TEST);
+            resetPixelStore(gl);
+            resetTextureUnits(gl);
             const srcY = this.hostHeight - rec.height;
             rec.ctx2d.clearRect(0, 0, rec.width, rec.height);
             rec.ctx2d.drawImage(
-              this.hostCanvas,
+              this.hostCtx.canvas,
               0, srcY, rec.width, rec.height,
               0, 0, rec.width, rec.height,
             );
+            if (this.activeContextLabId === o.labId) {
+              this.activeContextLabId = null;
+            }
           },
           resize: (cssW: number, cssH: number) => {
             rec.cssW = Math.max(1, cssW);
@@ -470,18 +722,25 @@ export class PtpGpuHub implements GpuHub {
 
         rec.surface.resize(rec.cssW, rec.cssH);
         this.surfaces.set(o.labId, rec);
+        this.lastAcquiredLabId = o.labId;
         return rec.surface;
       }
     }
 
-    // Strategy C: dedicated-gl (LRU cap = 3)
-    if (this.surfaces.size >= MAX_DEDICATED_CONTEXTS) {
+    // Strategy C: dedicated-gl (LRU cap = 3, per-context VBO/VAO/ThemeUBO/programs/recovery)
+    const maxDedicated = this.hostCtx ? MAX_DEDICATED_CONTEXTS - 1 : MAX_DEDICATED_CONTEXTS;
+    while (this.countDedicatedSurfaces() >= maxDedicated) {
       let oldest: SurfaceRecord | null = null;
       for (const s of this.surfaces.values()) {
+        if (!s.isDedicated) continue;
         if (!oldest || s.lastUsed < oldest.lastUsed) oldest = s;
       }
-      if (oldest) {
-        this.release(oldest.labId);
+      if (!oldest) break;
+      const victimId = oldest.labId;
+      // Notify runtime first so view/scheduler detach cleanly before context teardown
+      this.onSurfaceEvicted?.(victimId);
+      if (this.surfaces.has(victimId)) {
+        this.release(victimId);
       }
     }
 
@@ -490,22 +749,21 @@ export class PtpGpuHub implements GpuHub {
       premultipliedAlpha: true,
       antialias: false,
       depth: false,
+      stencil: false,
       preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
     });
     if (!dedicatedGl) return null;
 
-    if (this.rendererName === 'none') {
-      this.rendererName = detectRenderer(dedicatedGl);
-    }
-    this.hasColorBufferFloat = Boolean(dedicatedGl.getExtension('EXT_color_buffer_float'));
-    this.bindContextLossEvents(o.canvas);
-    const vao = dedicatedGl.createVertexArray();
+    const ctxState = this.createContextState(o.canvas, dedicatedGl, o.labId);
+    const vao = this.createSurfaceVao(ctxState);
 
     const rec: SurfaceRecord = {
       labId: o.labId,
       canvas: o.canvas,
       ctx2d: null,
-      dedicatedGl,
+      ctxState,
+      isDedicated: true,
       vao,
       maxDpr: dprCap,
       blend: o.blend,
@@ -532,13 +790,23 @@ export class PtpGpuHub implements GpuHub {
         }
       },
       begin: () => {
-        if (this._state !== 'ready') return false;
+        if (this._state !== 'ready' || ctxState.state !== 'ready') return false;
         rec.lastUsed = Date.now();
+        this.activeContextLabId = o.labId;
         dedicatedGl.bindFramebuffer(dedicatedGl.FRAMEBUFFER, null);
         dedicatedGl.bindVertexArray(rec.vao);
+        dedicatedGl.useProgram?.(null);
+        resetTextureUnits(dedicatedGl);
+        resetPixelStore(dedicatedGl);
+        if (ctxState.themeUbo) {
+          dedicatedGl.bindBufferBase(dedicatedGl.UNIFORM_BUFFER, 0, ctxState.themeUbo);
+        }
         dedicatedGl.disable(dedicatedGl.DEPTH_TEST);
+        dedicatedGl.disable(dedicatedGl.STENCIL_TEST);
         dedicatedGl.disable(dedicatedGl.CULL_FACE);
         dedicatedGl.disable(dedicatedGl.BLEND);
+        dedicatedGl.colorMask(true, true, true, true);
+        dedicatedGl.disable(dedicatedGl.SCISSOR_TEST);
         dedicatedGl.viewport(0, 0, rec.width, rec.height);
         dedicatedGl.clearColor(0, 0, 0, 0);
         dedicatedGl.clear(dedicatedGl.COLOR_BUFFER_BIT);
@@ -546,6 +814,12 @@ export class PtpGpuHub implements GpuHub {
       },
       end: () => {
         dedicatedGl.bindVertexArray(null);
+        dedicatedGl.bindFramebuffer(dedicatedGl.FRAMEBUFFER, null);
+        resetPixelStore(dedicatedGl);
+        resetTextureUnits(dedicatedGl);
+        if (this.activeContextLabId === o.labId) {
+          this.activeContextLabId = null;
+        }
       },
       resize: (cssW: number, cssH: number) => {
         rec.cssW = Math.max(1, cssW);
@@ -562,32 +836,20 @@ export class PtpGpuHub implements GpuHub {
 
     rec.surface.resize(rec.cssW, rec.cssH);
     this.surfaces.set(o.labId, rec);
+    this.lastAcquiredLabId = o.labId;
     return rec.surface;
   }
 
   private ensureHostSize(w: number, h: number): void {
-    if (!this.hostCanvas) return;
+    if (!this.hostCtx) return;
     const nextW = Math.max(this.hostWidth, Math.min(MAX_HOST_DIM, w));
     const nextH = Math.max(this.hostHeight, Math.min(MAX_HOST_DIM, h));
     if (nextW !== this.hostWidth || nextH !== this.hostHeight) {
       this.hostWidth = nextW;
       this.hostHeight = nextH;
-      this.hostCanvas.width = nextW;
-      this.hostCanvas.height = nextH;
+      this.hostCtx.canvas.width = nextW;
+      this.hostCtx.canvas.height = nextH;
     }
-  }
-
-  private getActiveGl(): WebGL2RenderingContext {
-    if (this._strategy === 'shared-2d') {
-      const gl = this.ensureHostGl();
-      if (!gl) throw new GpuError('CONTEXT_UNAVAILABLE', 'WebGL2 host context unavailable');
-      return gl;
-    }
-    const first = this.surfaces.values().next().value;
-    if (!first?.dedicatedGl) {
-      throw new GpuError('CONTEXT_UNAVAILABLE', 'No active dedicated WebGL2 surface');
-    }
-    return first.dedicatedGl;
   }
 
   private compileProgram(gl: WebGL2RenderingContext, key: string, src: ProgramSource): WebGLProgram {
@@ -643,32 +905,26 @@ export class PtpGpuHub implements GpuHub {
     return program;
   }
 
-  program(key: string, src: ProgramSource): ProgramHandle {
-    const cached = this.programs.get(key);
+  program(key: string, src: ProgramSource, labId?: LabId): ProgramHandle {
+    const ctxState = this.getTargetContextState(labId);
+    const cached = ctxState.programs.get(key);
     if (cached) return cached.handle;
-    const gl = this.getActiveGl();
-    const handle = this.compileProgram(gl, key, src);
-    this.programs.set(key, { src, handle });
+    const handle = this.compileProgram(ctxState.gl, key, src);
+    ctxState.programs.set(key, { src, handle });
     return handle;
   }
 
   texture(labId: LabId, desc: TextureDesc): TextureHandle {
-    const gl = this.getActiveGl();
+    const ctxState = this.getTargetContextState(labId);
+    const { gl } = ctxState;
     let labMap = this.texturesByLab.get(labId);
     if (!labMap) {
       labMap = new Map();
       this.texturesByLab.set(labId, labMap);
     }
 
-    const existing = labMap.get(desc.key);
-    if (existing) {
-      gl.deleteTexture(existing.handle);
-      this.adjustBytes(labId, -existing.bytes);
-      labMap.delete(desc.key);
-    }
-
     let effectiveFormat = desc.format;
-    if ((desc.format === 'rgba16f' || desc.format === 'r16f') && !this.hasColorBufferFloat) {
+    if ((desc.format === 'rgba16f' || desc.format === 'r16f') && !ctxState.hasColorBufferFloat) {
       effectiveFormat = desc.format === 'rgba16f' ? 'rgba8' : 'r8';
       this.log({
         level: 'warn',
@@ -678,14 +934,27 @@ export class PtpGpuHub implements GpuHub {
       });
     }
 
+    const existing = labMap.get(desc.key);
+    const existingBytes = existing?.bytes ?? 0;
     const bytes = Math.max(1, desc.width) * Math.max(1, desc.height) * BYTES_PER_PIXEL[effectiveFormat];
-    this.ensureBudget(bytes);
+    const netDelta = Math.max(0, bytes - existingBytes);
+
+    // Atomic budget check BEFORE mutating or deleting existing texture
+    this.ensureBudget(netDelta, labId, desc.key);
+
+    if (existing) {
+      existing.ctx.gl.deleteTexture(existing.handle);
+      this.adjustBytes(labId, -existing.bytes);
+      labMap.delete(desc.key);
+    }
 
     const handle = gl.createTexture();
     if (!handle) {
       throw new GpuError('CONTEXT_UNAVAILABLE', `Failed to allocate texture ${desc.key}`);
     }
 
+    gl.activeTexture?.(gl.TEXTURE0);
+    resetPixelStore(gl);
     gl.bindTexture(gl.TEXTURE_2D, handle);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -704,15 +973,88 @@ export class PtpGpuHub implements GpuHub {
     if (desc.recipe) {
       desc.recipe(gl, handle);
     }
+    resetPixelStore(gl);
     gl.bindTexture(gl.TEXTURE_2D, null);
 
-    labMap.set(desc.key, { key: desc.key, desc: { ...desc, format: effectiveFormat }, handle, bytes });
+    labMap.set(desc.key, {
+      key: desc.key,
+      kind: '2d',
+      desc2d: { ...desc, format: effectiveFormat },
+      handle,
+      bytes,
+      ctx: ctxState,
+    });
+    this.adjustBytes(labId, bytes);
+    return handle;
+  }
+
+  /** Allocate and budget-track a WebGL2 TEXTURE_3D (e.g. L7.4 33^3 3D LUT). */
+  texture3d(labId: LabId, desc: Texture3DDesc): TextureHandle {
+    const ctxState = this.getTargetContextState(labId);
+    const { gl } = ctxState;
+    let labMap = this.texturesByLab.get(labId);
+    if (!labMap) {
+      labMap = new Map();
+      this.texturesByLab.set(labId, labMap);
+    }
+
+    const existing = labMap.get(desc.key);
+    const existingBytes = existing?.bytes ?? 0;
+    const bytes = Math.max(1, desc.width) * Math.max(1, desc.height) * Math.max(1, desc.depth) * BYTES_PER_VOXEL[desc.format];
+    const netDelta = Math.max(0, bytes - existingBytes);
+
+    this.ensureBudget(netDelta, labId, desc.key);
+
+    if (existing) {
+      existing.ctx.gl.deleteTexture(existing.handle);
+      this.adjustBytes(labId, -existing.bytes);
+      labMap.delete(desc.key);
+    }
+
+    const handle = gl.createTexture();
+    if (!handle) {
+      throw new GpuError('CONTEXT_UNAVAILABLE', `Failed to allocate 3D texture ${desc.key}`);
+    }
+
+    gl.activeTexture?.(gl.TEXTURE0);
+    resetPixelStore(gl);
+    gl.bindTexture(gl.TEXTURE_3D, handle);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+
+    if (desc.recipe) {
+      desc.recipe(gl, handle);
+    } else {
+      const internalFormat =
+        desc.format === 'rgb32f' ? gl.RGB32F
+          : desc.format === 'rgba32f' ? gl.RGBA32F
+            : desc.format === 'rgba16f' ? gl.RGBA16F
+              : gl.RGBA8;
+      const format = desc.format === 'rgb32f' ? gl.RGB : gl.RGBA;
+      const type = desc.format === 'rgba8' ? gl.UNSIGNED_BYTE : desc.format === 'rgba16f' ? gl.HALF_FLOAT : gl.FLOAT;
+      gl.texImage3D(gl.TEXTURE_3D, 0, internalFormat, desc.width, desc.height, desc.depth, 0, format, type, null);
+    }
+    resetPixelStore(gl);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+
+    labMap.set(desc.key, {
+      key: desc.key,
+      kind: '3d',
+      desc3d: { ...desc },
+      handle,
+      bytes,
+      ctx: ctxState,
+    });
     this.adjustBytes(labId, bytes);
     return handle;
   }
 
   framebuffer(labId: LabId, desc: FramebufferDesc): FramebufferHandle {
-    const gl = this.getActiveGl();
+    const ctxState = this.getTargetContextState(labId);
+    const { gl } = ctxState;
     let labMap = this.fbosByLab.get(labId);
     if (!labMap) {
       labMap = new Map();
@@ -720,7 +1062,7 @@ export class PtpGpuHub implements GpuHub {
     }
     const existing = labMap.get(desc.key);
     if (existing) {
-      gl.deleteFramebuffer(existing.handle);
+      existing.ctx.gl.deleteFramebuffer(existing.handle);
       labMap.delete(desc.key);
     }
     const handle = gl.createFramebuffer();
@@ -730,17 +1072,35 @@ export class PtpGpuHub implements GpuHub {
     gl.bindFramebuffer(gl.FRAMEBUFFER, handle);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, desc.color, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    labMap.set(desc.key, { key: desc.key, desc, handle });
+    labMap.set(desc.key, { key: desc.key, desc, handle, ctx: ctxState });
     return handle;
   }
 
-  private ensureBudget(neededBytes: number): void {
+  private ensureBudget(neededBytes: number, labId: LabId, resourceKey: string): void {
     let guard = 0;
     while (this.totalBytes + neededBytes > this.budgetBytes && this.onEvictRequest && guard < 16) {
       const victim = this.onEvictRequest(neededBytes);
       if (!victim) break;
       this.release(victim);
       guard += 1;
+    }
+    if (this.totalBytes + neededBytes > this.budgetBytes) {
+      this.log({
+        level: 'warn',
+        code: 'GPU_BUDGET_EXCEEDED',
+        labId,
+        context: {
+          resourceKey,
+          neededBytes,
+          totalBytes: this.totalBytes,
+          budgetBytes: this.budgetBytes,
+        },
+      });
+      throw new GpuError(
+        'BUDGET_EXCEEDED',
+        `GPU budget exceeded (${this.totalBytes + neededBytes} > ${this.budgetBytes}) for ${labId}/${resourceKey}`,
+        { labId, resourceKey, neededBytes, totalBytes: this.totalBytes, budgetBytes: this.budgetBytes },
+      );
     }
   }
 
@@ -755,13 +1115,12 @@ export class PtpGpuHub implements GpuHub {
   }
 
   release(labId: LabId): { bytesFreed: number; leaked: number } {
-    const gl = this.surfaces.get(labId)?.dedicatedGl ?? this.hostGl;
     const before = this.bytesByLab.get(labId) ?? 0;
 
     const fbos = this.fbosByLab.get(labId);
     if (fbos) {
-      if (gl) {
-        for (const f of fbos.values()) gl.deleteFramebuffer(f.handle);
+      for (const f of fbos.values()) {
+        f.ctx.gl.deleteFramebuffer(f.handle);
       }
       this.fbosByLab.delete(labId);
     }
@@ -769,7 +1128,7 @@ export class PtpGpuHub implements GpuHub {
     const textures = this.texturesByLab.get(labId);
     if (textures) {
       for (const tex of textures.values()) {
-        if (gl) gl.deleteTexture(tex.handle);
+        tex.ctx.gl.deleteTexture(tex.handle);
         this.adjustBytes(labId, -tex.bytes);
       }
       this.texturesByLab.delete(labId);
@@ -777,8 +1136,13 @@ export class PtpGpuHub implements GpuHub {
 
     const rec = this.surfaces.get(labId);
     if (rec) {
-      if (gl && rec.vao) gl.deleteVertexArray(rec.vao);
+      if (rec.vao) rec.ctxState.gl.deleteVertexArray(rec.vao);
+      if (rec.isDedicated) {
+        this.destroyContextState(rec.ctxState, true);
+      }
       this.surfaces.delete(labId);
+      if (this.lastAcquiredLabId === labId) this.lastAcquiredLabId = null;
+      if (this.activeContextLabId === labId) this.activeContextLabId = null;
     }
 
     const leaked = this.bytesByLab.get(labId) ?? 0;
@@ -796,10 +1160,24 @@ export class PtpGpuHub implements GpuHub {
 
   setTheme(block: ThemeBlock): void {
     this.currentTheme = block;
-    if (this.hostGl && this.themeUbo && this._state === 'ready') {
-      this.hostGl.bindBuffer(this.hostGl.UNIFORM_BUFFER, this.themeUbo);
-      this.hostGl.bufferSubData(this.hostGl.UNIFORM_BUFFER, 0, packThemeBlockStd140(block));
-      this.hostGl.bindBuffer(this.hostGl.UNIFORM_BUFFER, null);
+    const packed = packThemeBlockStd140(block);
+    const updated = new Set<GlContextState>();
+
+    const upload = (ctx: GlContextState) => {
+      if (updated.has(ctx) || ctx.state !== 'ready' || !ctx.themeUbo) return;
+      updated.add(ctx);
+      ctx.gl.bindBuffer(ctx.gl.UNIFORM_BUFFER, ctx.themeUbo);
+      ctx.gl.bufferSubData(ctx.gl.UNIFORM_BUFFER, 0, packed);
+      ctx.gl.bindBuffer(ctx.gl.UNIFORM_BUFFER, null);
+    };
+
+    if (this.hostCtx && this._state === 'ready') {
+      upload(this.hostCtx);
+    }
+    for (const rec of this.surfaces.values()) {
+      if (rec.isDedicated) {
+        upload(rec.ctxState);
+      }
     }
   }
 
@@ -808,9 +1186,8 @@ export class PtpGpuHub implements GpuHub {
     for (const [k, v] of this.bytesByLab.entries()) {
       byLab[k] = v;
     }
-    const contexts = this._strategy === 'shared-2d'
-      ? (this.hostGl ? 1 : 0)
-      : this.surfaces.size;
+    const dedicatedCount = this.countDedicatedSurfaces();
+    const contexts = (this.hostCtx ? 1 : 0) + dedicatedCount;
 
     return {
       strategy: this._strategy,
@@ -835,5 +1212,10 @@ export function getGpuHub(options?: GpuHubOptions): PtpGpuHub {
 }
 
 export function resetGpuHubForTests(): void {
+  if (singletonHub) {
+    for (const labId of Object.keys(singletonHub.stats().byLab) as LabId[]) {
+      singletonHub.release(labId);
+    }
+  }
   singletonHub = null;
 }

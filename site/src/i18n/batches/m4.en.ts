@@ -256,4 +256,5 @@ export const m4En = {
   'lab.ch9.display.preset.lcd': 'LCD Backlight Leakage',
   'lab.ch9.display.preset.oled': 'OLED PenTile True Black',
   'lab.ch9.display.preset.dither': 'Blue-Noise Debanding',
+  'lab.ch8.gamma.state.codes': '{v} codes',
 } as const satisfies Record<keyof typeof m4Zh, string>;

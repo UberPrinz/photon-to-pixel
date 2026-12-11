@@ -8,14 +8,19 @@ export interface SchedulableLab {
   render(frame: LabFrame): void;
   isActive(): boolean;
   onScaleChange?(scale: number): void;
+  getRenderDimensions?(): { width: number; height: number } | null;
+  flushGpuForStress?(): void;
 }
 
 interface Entry {
   lab: SchedulableLab;
   dirty: boolean;
   scale: number;
+  pendingScale: number | null;
   interacting: boolean;
   settleTimer: ReturnType<typeof setTimeout> | null;
+  settlePending: boolean;
+  lastInputEndTs: number;
   frameDurations: number[];
   fastFrames: number;
   lastRenderedFrame: number;
@@ -38,7 +43,9 @@ function percentile90(samples: readonly number[]): number {
  * Single global rAF scheduler with:
  * - Zero idle frames (rAF cancels automatically when no active lab needs a frame or document is hidden)
  * - Max 3 canvases rendered per frame (prioritizing interacting & closest to viewport center)
- * - Dynamic Resolution Scaling [0.5, 1.0] + 200 ms pointer-up full-resolution settle pass
+ * - Dynamic Resolution Scaling [0.5, 1.0] driven strictly by measured frame durations (never synthetic inflation)
+ * - Scale changes applied BEFORE rendering on the next frame so a freshly rendered canvas is never cleared
+ * - 200 ms pointer-up full-resolution settle pass with exact draw timestamp & pixel dimensions
  */
 export class FrameScheduler {
   private readonly entries = new Map<LabId, Entry>();
@@ -78,8 +85,11 @@ export class FrameScheduler {
       lab,
       dirty: true,
       scale: this.initialScale,
+      pendingScale: null,
       interacting: false,
       settleTimer: null,
+      settlePending: false,
+      lastInputEndTs: 0,
       frameDurations: [],
       fastFrames: 0,
       lastRenderedFrame: 0,
@@ -113,20 +123,24 @@ export class FrameScheduler {
       clearTimeout(entry.settleTimer);
       entry.settleTimer = null;
     }
-    if (!active) {
+    if (active) {
+      entry.settlePending = false;
+    } else {
+      const inputEndTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      entry.lastInputEndTs = inputEndTs;
+      entry.lab.root.dataset.drsLastInputTs = String(Number(inputEndTs.toFixed(2)));
       // AGENTS.md §4.3: 200 ms after pointer release, render 1 full-resolution frame
       entry.settleTimer = setTimeout(() => {
         entry.settleTimer = null;
-        if (entry.scale < DRS_MAX) {
+        entry.settlePending = true;
+        if (entry.scale < DRS_MAX || (entry.pendingScale !== null && entry.pendingScale < DRS_MAX)) {
           const oldScale = entry.scale;
-          entry.scale = DRS_MAX;
-          entry.lab.root.dataset.drsScale = String(entry.scale);
-          entry.lab.onScaleChange?.(entry.scale);
+          entry.pendingScale = DRS_MAX;
           this.log({
             level: 'debug',
             code: 'DRS_SETTLE',
             labId,
-            context: { oldScale, newScale: entry.scale },
+            context: { oldScale, newScale: DRS_MAX },
           });
         }
         this.requestFrame(labId);
@@ -138,8 +152,16 @@ export class FrameScheduler {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     for (const entry of this.entries.values()) {
       if (!entry.lab.isActive()) continue;
+      if (entry.pendingScale !== null) {
+        entry.scale = entry.pendingScale;
+        entry.pendingScale = null;
+        entry.lab.root.dataset.drsScale = String(entry.scale);
+        entry.lab.onScaleChange?.(entry.scale);
+      }
       entry.dirty = false;
       entry.lab.render({ now, dt: 0, scale: entry.scale });
+      entry.renderedCount += 1;
+      entry.lab.root.dataset.renderFrames = String(entry.renderedCount);
     }
   }
 
@@ -147,7 +169,7 @@ export class FrameScheduler {
     if (typeof document !== 'undefined' && document.hidden) return false;
     for (const entry of this.entries.values()) {
       if (!entry.lab.isActive()) continue;
-      if (entry.dirty || entry.lab.needsFrame()) return true;
+      if (entry.dirty || entry.pendingScale !== null || entry.lab.needsFrame()) return true;
     }
     return false;
   }
@@ -183,7 +205,7 @@ export class FrameScheduler {
     const candidates: { entry: Entry; priority: number }[] = [];
     for (const entry of this.entries.values()) {
       if (!entry.lab.isActive()) continue;
-      if (!entry.dirty && !entry.lab.needsFrame()) continue;
+      if (!entry.dirty && entry.pendingScale === null && !entry.lab.needsFrame()) continue;
       const rect = entry.lab.root.getBoundingClientRect();
       const dist = Math.abs((rect.top + rect.bottom) / 2 - viewportMid);
       const interactionBoost = entry.interacting ? -100_000 : 0;
@@ -195,20 +217,51 @@ export class FrameScheduler {
     const chosen = candidates.slice(0, MAX_CANVASES_PER_FRAME);
 
     for (const { entry } of chosen) {
+      // Apply pending DRS scale BEFORE rendering so resize never wipes a just-rendered canvas
+      if (entry.pendingScale !== null) {
+        entry.scale = entry.pendingScale;
+        entry.pendingScale = null;
+        entry.lab.root.dataset.drsScale = String(entry.scale);
+        entry.lab.onScaleChange?.(entry.scale);
+      }
+
       entry.dirty = false;
       entry.lastRenderedFrame = this.frameCounter;
-      entry.renderedCount += 1;
-      entry.lab.root.dataset.renderFrames = String(entry.renderedCount);
+
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-      const passes = this.stressFactor > 1 && entry.interacting ? this.stressFactor : 1;
-      for (let p = 0; p < passes; p += 1) {
+      if (this.stressFactor > 1 && entry.interacting) {
+        // Real GPU/fragment overload: execute real multi-pass renders and synchronize GPU queue
+        // so measured frame duration genuinely reflects hardware saturation (zero synthetic floor).
+        const passes = this.stressFactor * 20;
+        for (let p = 0; p < passes; p += 1) {
+          entry.lab.render({ now, dt, scale: entry.scale });
+        }
+        entry.lab.flushGpuForStress?.();
+      } else {
         entry.lab.render({ now, dt, scale: entry.scale });
       }
-      const workMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
-      const effectiveFrameMs = this.stressFactor > 1 && entry.interacting
-        ? Math.max(rawDeltaMs, workMs * this.stressFactor, this.targetMs * (1.25 + 0.15 * this.stressFactor))
-        : rawDeltaMs;
-      this.updateDrs(entry, effectiveFrameMs);
+      const workEnd = typeof performance !== 'undefined' ? performance.now() : 0;
+      const workMs = workEnd - t0;
+
+      entry.renderedCount += 1;
+      entry.lab.root.dataset.renderFrames = String(entry.renderedCount);
+      const dims = entry.lab.getRenderDimensions?.();
+      if (dims) {
+        entry.lab.root.dataset.drsWidth = String(dims.width);
+        entry.lab.root.dataset.drsHeight = String(dims.height);
+      }
+
+      if (entry.settlePending && entry.scale === DRS_MAX) {
+        entry.settlePending = false;
+        entry.lab.root.dataset.drsSettleDrawTs = String(Number(workEnd.toFixed(2)));
+        if (entry.lastInputEndTs > 0) {
+          entry.lab.root.dataset.drsSettleLatencyMs = String(Number((workEnd - entry.lastInputEndTs).toFixed(2)));
+        }
+      }
+
+      // Use real measured frame interval / real work time (never fake targetMs multiplication)
+      const measuredMs = Math.max(rawDeltaMs, workMs);
+      this.updateDrs(entry, measuredMs);
     }
 
     if (this.hasPendingWork()) {
@@ -227,30 +280,30 @@ export class FrameScheduler {
       const p90 = percentile90(entry.frameDurations);
       if (p90 > this.targetMs && entry.scale > DRS_MIN) {
         const oldScale = entry.scale;
-        entry.scale = Math.max(DRS_MIN, Number((entry.scale * 0.85).toFixed(3)));
+        const nextScale = Math.max(DRS_MIN, Number((entry.scale * 0.85).toFixed(3)));
+        entry.pendingScale = nextScale;
+        entry.dirty = true; // Guarantee next frame redraws at new scale
         entry.fastFrames = 0;
         entry.frameDurations.length = 0;
-        entry.lab.root.dataset.drsScale = String(entry.scale);
-        entry.lab.onScaleChange?.(entry.scale);
         this.log({
           level: 'debug',
           code: 'DRS_ADJUST',
           labId: entry.lab.labId,
-          context: { p90Ms: Number(p90.toFixed(1)), oldScale, newScale: entry.scale },
+          context: { p90Ms: Number(p90.toFixed(1)), oldScale, newScale: nextScale },
         });
       } else if (p90 < this.targetMs * 0.7 && entry.scale < DRS_MAX) {
         entry.fastFrames += 1;
         if (entry.fastFrames >= 120) {
           const oldScale = entry.scale;
-          entry.scale = Math.min(DRS_MAX, Number((entry.scale * 1.1).toFixed(3)));
+          const nextScale = Math.min(DRS_MAX, Number((entry.scale * 1.1).toFixed(3)));
+          entry.pendingScale = nextScale;
+          entry.dirty = true;
           entry.fastFrames = 0;
-          entry.lab.root.dataset.drsScale = String(entry.scale);
-          entry.lab.onScaleChange?.(entry.scale);
           this.log({
             level: 'debug',
             code: 'DRS_ADJUST',
             labId: entry.lab.labId,
-            context: { p90Ms: Number(p90.toFixed(1)), oldScale, newScale: entry.scale },
+            context: { p90Ms: Number(p90.toFixed(1)), oldScale, newScale: nextScale },
           });
         }
       } else {

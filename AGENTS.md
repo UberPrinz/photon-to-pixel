@@ -64,7 +64,7 @@
 | `npm run check:budget` | 运行 `size-limit` + `verify-dist.mjs`（纯静态、`PTP_BASE`、分包体积红线） |
 | `npm run figures:check` | 校验全部 7 座 Anatomy 图解 `audit passed`、零件数与零硬编码色 |
 | `npm run figures:lines` | 校验全部 7 座 Anatomy 图解 Dark/Light 双主题全姿态 `line ends: 0` |
-| `npm run posters:capture` | 生成 22 台 WebGL 实验台双主题 AVIF 降级静态图 |
+| `npm run posters:capture` | 生成 21 台 WebGL 实验台双主题 AVIF 降级静态图 |
 | `npm run test:e2e` | 运行 Playwright L2 功能、无障碍与降级测试 |
 | `npm run test:screens` | `[重测·收尾]` 22 页 1440/390 × Dark/Light × zh/en 1×/4× 截屏审校 |
 | `npm run bench:perf` | `[重测·收尾]` 纯无头 Metal Chrome 30 台 10 s FPS、DRS 与 22 页首屏可交互 + Lighthouse 13 |

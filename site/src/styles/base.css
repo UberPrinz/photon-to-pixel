@@ -327,9 +327,13 @@ canvas {
   transition: opacity 180ms ease;
 }
 
-.ptp-lab[data-state='dormant'] .ptp-lab-poster,
+.ptp-lab[data-state='dormant'] .ptp-lab-poster {
+  opacity: 1;
+}
+
 .ptp-lab[data-state='fallback'] .ptp-lab-poster {
   opacity: 1;
+  transition: none;
 }
 
 .ptp-lab-status-pill {

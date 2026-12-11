@@ -21,12 +21,16 @@ export interface LabStoreManifest<P extends Record<string, ParamValue>, R, K ext
 export interface CreateLabStoreOptions {
   log?: LogFn;
   reducedMotion?: boolean;
+  canRunTour?: () => boolean;
 }
 
 export interface ManagedLabStore<P, R> extends LabStore<P, R> {
   stopTour(): void;
   setReducedMotion(on: boolean): void;
   isTourRunning(): boolean;
+  onResetOrPreset(fn: (kind: 'reset' | 'preset', presetId?: string) => void): () => void;
+  getExtra(key: string): unknown;
+  setExtra(key: string, value: unknown): void;
   dispose(): void;
 }
 
@@ -61,7 +65,24 @@ function snapNumber(spec: Extract<ParamSpec, { type: 'number' }>, raw: number): 
   return { value: snapped, clamped };
 }
 
-export function formatReadoutValue<V>(value: V, format: (v: V) => string, labId?: string, readoutId?: string, log: LogFn = logEvent): string {
+export function resolveI18nReadout(raw: string, translate?: (key: string) => string): string {
+  if (!raw.startsWith('@i18n:')) return raw;
+  const payload = raw.slice(6);
+  const sep = payload.indexOf('|');
+  const key = sep >= 0 ? payload.slice(0, sep) : payload;
+  const arg = sep >= 0 ? payload.slice(sep + 1) : '';
+  const tpl = translate ? translate(key) : key;
+  return sep >= 0 ? tpl.replace('{v}', arg) : tpl;
+}
+
+export function formatReadoutValue<V>(
+  value: V,
+  format: (v: V) => string,
+  labId?: string,
+  readoutId?: string,
+  log: LogFn = logEvent,
+  translate?: (key: string) => string,
+): string {
   if (typeof value === 'number' && !Number.isFinite(value)) {
     log({
       level: 'warn',
@@ -71,7 +92,7 @@ export function formatReadoutValue<V>(value: V, format: (v: V) => string, labId?
     return '—';
   }
   try {
-    const out = format(value);
+    const out = resolveI18nReadout(format(value), translate);
     if (out.includes('NaN') || out.includes('Infinity')) {
       log({
         level: 'warn',
@@ -93,9 +114,12 @@ export function createLabStore<P extends Record<string, ParamValue>, R, K extend
 ): ManagedLabStore<P, R> {
   const log = options.log ?? logEvent;
   let reducedMotion = options.reducedMotion ?? false;
+  const canRunTour = options.canRunTour ?? (() => true);
   let current: P = defaultsFromManifest(manifest);
   const warnedKeys = new Set<string>();
   const subscribers = new Set<(params: Readonly<P>, readouts: Readonly<R>, changedKeys: readonly (keyof P)[]) => void>();
+  const resetListeners = new Set<(kind: 'reset' | 'preset', presetId?: string) => void>();
+  const extraState = new Map<string, unknown>();
 
   let tourTimers: ReturnType<typeof setTimeout>[] = [];
   let tourActive = false;
@@ -218,11 +242,15 @@ export function createLabStore<P extends Record<string, ParamValue>, R, K extend
         return;
       }
       stopTour();
+      if (preset.resetOthers ?? true) {
+        extraState.clear();
+      }
       const base = (preset.resetOthers ?? true) ? defaultsFromManifest(manifest) : current;
       applyPatch({ ...base, ...preset.values }, 'preset');
+      for (const fn of resetListeners) fn('preset', id);
 
-      // Guided tour: strictly <= 2 loops, skipped under prefers-reduced-motion
-      if (preset.tour && preset.tour.steps.length > 0 && !reducedMotion) {
+      // Guided tour: strictly <= 2 loops, skipped under prefers-reduced-motion or when offscreen
+      if (preset.tour && preset.tour.steps.length > 0 && !reducedMotion && canRunTour()) {
         const loops = Math.min(2, Math.max(1, preset.tour.loops ?? 2));
         const steps = preset.tour.steps;
         const cycleDuration = steps.reduce((acc, s) => Math.max(acc, s.atMs), 0) + 400;
@@ -231,7 +259,10 @@ export function createLabStore<P extends Record<string, ParamValue>, R, K extend
           for (const step of steps) {
             const delay = loop * cycleDuration + step.atMs;
             const handle = setTimeout(() => {
-              if (!tourActive) return;
+              if (!tourActive || !canRunTour()) {
+                stopTour();
+                return;
+              }
               applyPatch(step.values, 'tour');
             }, delay);
             tourTimers.push(handle);
@@ -245,7 +276,9 @@ export function createLabStore<P extends Record<string, ParamValue>, R, K extend
     },
     reset() {
       stopTour();
+      extraState.clear();
       applyPatch(defaultsFromManifest(manifest), 'preset');
+      for (const fn of resetListeners) fn('reset');
     },
     subscribe(fn) {
       subscribers.add(fn);
@@ -253,14 +286,48 @@ export function createLabStore<P extends Record<string, ParamValue>, R, K extend
         subscribers.delete(fn);
       };
     },
+    onResetOrPreset(fn) {
+      resetListeners.add(fn);
+      return () => {
+        resetListeners.delete(fn);
+      };
+    },
+    getExtra(key: string) {
+      return extraState.get(key);
+    },
+    setExtra(key: string, value: unknown) {
+      if (value === undefined) {
+        extraState.delete(key);
+      } else {
+        extraState.set(key, value);
+      }
+    },
     snapshot(): LabSnapshot {
-      return { params: { ...current } };
+      const snap: Record<string, unknown> = { ...current };
+      if (extraState.size > 0) {
+        snap.__extra = Object.fromEntries(extraState.entries());
+      }
+      return { params: snap };
     },
     restore(data: unknown) {
       if (!data || typeof data !== 'object') return;
       const obj = data as { params?: unknown };
       if (!obj.params || typeof obj.params !== 'object' || Array.isArray(obj.params)) return;
-      applyPatch(obj.params as Partial<P>, 'restore');
+      const rawParams = obj.params as Record<string, unknown>;
+      const cleanParams: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(rawParams)) {
+        if (k === '__extra') {
+          if (v && typeof v === 'object' && !Array.isArray(v)) {
+            extraState.clear();
+            for (const [ek, ev] of Object.entries(v as Record<string, unknown>)) {
+              extraState.set(ek, ev);
+            }
+          }
+        } else {
+          cleanParams[k] = v;
+        }
+      }
+      applyPatch(cleanParams as Partial<P>, 'restore');
     },
     stopTour,
     setReducedMotion(on: boolean) {
@@ -273,6 +340,8 @@ export function createLabStore<P extends Record<string, ParamValue>, R, K extend
     dispose() {
       stopTour();
       subscribers.clear();
+      resetListeners.clear();
+      extraState.clear();
     },
   };
 }

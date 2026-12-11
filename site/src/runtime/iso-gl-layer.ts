@@ -85,19 +85,33 @@ export function createIsoGlLayer(params: CreateIsoGlLayerParams): IsoGlLayerHand
     ...(params.uniforms ?? []),
     ...Object.keys(params.fixed ?? {}),
   ];
-  for (const name of names) {
-    locMap.set(name, gl.getUniformLocation(program, name));
-  }
+  let boundProgram: ProgramHandle = program;
+  const refreshLocations = (prog: ProgramHandle) => {
+    boundProgram = prog;
+    locMap.clear();
+    for (const name of names) {
+      locMap.set(name, gl.getUniformLocation(prog, name));
+    }
+  };
+  refreshLocations(program);
 
   return {
     surface,
-    program,
+    get program() { return boundProgram; },
     resize(cssW: number, cssH: number) {
       surface.resize(cssW, cssH);
     },
     draw(values = {}, time = 0): boolean {
       if (!surface.begin()) return false;
-      gl.useProgram(program);
+      const activeProg = params.hub.program(params.programKey, {
+        vs: FULLSCREEN_VS,
+        fs: params.fragment,
+        libs: ['iso', 'ink'],
+      });
+      if (activeProg !== boundProgram) {
+        refreshLocations(activeProg);
+      }
+      gl.useProgram(activeProg);
       applyUniform(gl, locMap.get('uCanvas') ?? null, [surface.width, surface.height]);
       applyUniform(gl, locMap.get('uView') ?? null, params.view);
       applyUniform(gl, locMap.get('uOrigin') ?? null, params.camera.origin);
@@ -122,6 +136,8 @@ export function createIsoGlLayer(params: CreateIsoGlLayerParams): IsoGlLayerHand
       const ctx2d = params.canvas.getContext('2d');
       if (ctx2d) {
         ctx2d.clearRect(0, 0, params.canvas.width, params.canvas.height);
+      } else if (surface.begin()) {
+        surface.end();
       }
     },
   };

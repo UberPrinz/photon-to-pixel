@@ -105,7 +105,7 @@ export const manifest: LabManifest<ShutterParams, ShutterReadouts, I18nKey> = {
       id: 'fullyOpen_ms',
       labelKey: 'lab.ch4.shutter.readout.open',
       unit: 'ms',
-      format: (v) => (v > 0 ? `${v.toFixed(2)} ms` : 'Slit Only'),
+      format: (v) => (v > 0 ? `${v.toFixed(2)} ms` : '@i18n:lab.ch4.shutter.state.slitOnly'),
       kernel: 'camera/shutterKinematics#focalPlaneShutter',
       cites: ['ray-2002'],
     },

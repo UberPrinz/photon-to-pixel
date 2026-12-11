@@ -114,7 +114,6 @@ mkdirSync(OUT_DIR, { recursive: true });
 const { server, port } = await startStaticServer(DIST_DIR);
 const baseUrl = `http://127.0.0.1:${port}`;
 
-// Pick a dedicated CDP remote debugging port for async Lighthouse 13
 const dbgPort = 9300 + Math.floor(Math.random() * 500);
 
 // Pure headless Metal Chrome (AGENTS.md §6.1: never headless: false!)
@@ -168,11 +167,12 @@ try {
   });
 
   await page.addInitScript(() => {
-    window.__perfMetrics = { lcp: 0, cls: 0, longTasks: [] };
+    window.__perfMetrics = { lcp: 0, lcpCount: 0, cls: 0, longTasks: [] };
     try {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) {
           window.__perfMetrics.lcp = Math.max(window.__perfMetrics.lcp, e.startTime);
+          window.__perfMetrics.lcpCount += 1;
         }
       }).observe({ type: 'largest-contentful-paint', buffered: true });
     } catch {}
@@ -194,14 +194,17 @@ try {
 
   for (const route of ALL_22_ROUTES) {
     const runInteractives = [];
+    const runJsBytes = [];
+    const runFontBytes = [];
     let bestCls = 0;
-    let jsBytes = 0;
-    let fontBytes = 0;
-    let katexFontBytes = 0;
+    let maxKatexFontBytes = 0;
+    let offscreenViolations = 0;
+    let aboveFoldUnready = 0;
+    let missingRealLcp = false;
 
     // 1 warmup (i=0, discarded) + 5 measured cold runs (i=1..5)
     for (let i = 0; i < 6; i += 1) {
-      const resources = [];
+      const responseSizeByUrl = new Map();
       const onResp = async (res) => {
         const type = res.request().resourceType();
         if (type !== 'script' && type !== 'font') return;
@@ -213,20 +216,36 @@ try {
         } catch {
           bytes = 0;
         }
-        resources.push({ type, url, bytes, ts: Date.now() });
+        responseSizeByUrl.set(url, { type, bytes });
       };
       page.on('response', onResp);
 
       await page.goto(`${baseUrl}${route}`, { waitUntil: 'load' });
       await page.waitForFunction(() => performance.getEntriesByName('ptp:interactive').length > 0, { timeout: 10000 });
-      // Wait quiet window for LCP & any longtask observation
-      await page.waitForTimeout(350);
+
+      // Wait for real LCP AND a full 1,000 ms quiet window after the latest candidate (spec §1.2)
+      await page.waitForFunction(
+        () => {
+          const mark = performance.getEntriesByName('ptp:interactive')[0]?.startTime ?? 0;
+          const lcp = window.__perfMetrics?.lcp ?? 0;
+          if (mark <= 0 || lcp <= 0) return false;
+          let candidate = Math.max(mark, lcp);
+          for (const lt of window.__perfMetrics.longTasks) {
+            if (lt.start < candidate + 1000 && lt.end > candidate) {
+              candidate = lt.end;
+            }
+          }
+          return performance.now() - candidate >= 1000;
+        },
+        null,
+        { timeout: 10000, polling: 50 },
+      );
+
       page.off('response', onResp);
 
       const m = await page.evaluate(() => {
         const mark = performance.getEntriesByName('ptp:interactive')[0]?.startTime ?? 0;
-        const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0;
-        const lcp = Math.max(window.__perfMetrics.lcp, fcp);
+        const lcp = window.__perfMetrics.lcp;
         const cls = window.__perfMetrics.cls;
         let interactive = Math.max(mark, lcp);
         for (const lt of window.__perfMetrics.longTasks) {
@@ -234,37 +253,96 @@ try {
             interactive = lt.end;
           }
         }
-        return { interactive, lcp, mark, cls };
+
+        // Crop resources strictly to those completed by `ptp:interactive` (plus small timing slack for mark dispatch)
+        const resourceTimings = performance.getEntriesByType('resource').map((r) => ({
+          name: r.name,
+          initiatorType: r.initiatorType,
+          responseEnd: r.responseEnd,
+        }));
+
+        // Verify zero offscreen labs preloaded before user scroll & all above-the-fold labs are ready
+        const vh = window.innerHeight;
+        let offscreenLoaded = 0;
+        let aboveFoldNotReady = 0;
+        for (const el of document.querySelectorAll('[data-lab-id]')) {
+          const rect = el.getBoundingClientRect();
+          const st = el.dataset.state || 'dormant';
+          if (rect.top >= vh) {
+            if (st !== 'dormant') offscreenLoaded += 1;
+          } else if (rect.bottom > 0) {
+            if (st !== 'active' && st !== 'ready' && st !== 'fallback') aboveFoldNotReady += 1;
+          }
+        }
+
+        return {
+          interactive,
+          lcp,
+          lcpCount: window.__perfMetrics.lcpCount,
+          mark,
+          cls,
+          resourceTimings,
+          offscreenLoaded,
+          aboveFoldNotReady,
+        };
       });
 
       if (i > 0) {
+        if (m.lcpCount === 0 || m.lcp <= 0) missingRealLcp = true;
         runInteractives.push(m.interactive);
         bestCls = Math.max(bestCls, m.cls);
-        if (i === 5) {
-          jsBytes = resources.filter((r) => r.type === 'script').reduce((s, r) => s + r.bytes, 0);
-          fontBytes = resources.filter((r) => r.type === 'font').reduce((s, r) => s + r.bytes, 0);
-          katexFontBytes = resources
-            .filter((r) => r.type === 'font' && /KaTeX/i.test(r.url))
-            .reduce((s, r) => s + r.bytes, 0);
+        offscreenViolations += m.offscreenLoaded;
+        aboveFoldUnready += m.aboveFoldNotReady;
+
+        // Compute timing-cropped script & font bytes completed <= ptp:interactive
+        let jsBefore = 0;
+        let fontBefore = 0;
+        let katexBefore = 0;
+        for (const rt of m.resourceTimings) {
+          const info = responseSizeByUrl.get(rt.name);
+          if (!info) continue;
+          if (info.type === 'script' && rt.responseEnd <= m.mark + 5) {
+            jsBefore += info.bytes;
+          } else if (info.type === 'font') {
+            fontBefore += info.bytes;
+            if (/KaTeX/i.test(rt.name)) katexBefore += info.bytes;
+          }
         }
+        runJsBytes.push(jsBefore);
+        runFontBytes.push(fontBefore);
+        maxKatexFontBytes = Math.max(maxKatexFontBytes, katexBefore);
       }
     }
 
     const p50Ms = Number(median(runInteractives).toFixed(1));
     const clsVal = Number(bestCls.toFixed(5));
+    const jsBytes = median(runJsBytes);
+    const fontBytes = median(runFontBytes);
     const jsKb = Number((jsBytes / 1024).toFixed(1));
     const fontKb = Number((fontBytes / 1024).toFixed(1));
 
-    pageReports.push({ route, p50Ms, cls: clsVal, jsKb, fontKb, katexFontBytes });
+    pageReports.push({
+      route,
+      p50Ms,
+      cls: clsVal,
+      jsKb,
+      fontKb,
+      katexFontBytes: maxKatexFontBytes,
+      offscreenViolations,
+      aboveFoldUnready,
+    });
     console.log(
-      `[bench:perf:load] ${route.padEnd(32)} P50=${String(p50Ms).padStart(6)}ms  CLS=${clsVal.toFixed(4)}  JS=${String(jsKb).padStart(5)}KB  Font=${String(fontKb).padStart(5)}KB  KaTeXFont=${katexFontBytes}B`,
+      `[bench:perf:load] ${route.padEnd(32)} P50=${String(p50Ms).padStart(6)}ms  CLS=${clsVal.toFixed(4)}  JS=${String(jsKb).padStart(5)}KB  Font=${String(fontKb).padStart(5)}KB  KaTeX=${maxKatexFontBytes}B  offscreen=${offscreenViolations}`,
     );
 
+    if (missingRealLcp) failures.push(`${route}: real LCP event never observed`);
     if (p50Ms > 1500) failures.push(`${route}: P50 interactive ${p50Ms}ms > 1500ms`);
     if (clsVal > 0.02) failures.push(`${route}: CLS ${clsVal} > 0.02`);
     if (jsBytes > 250 * 1024) failures.push(`${route}: first-paint JS ${jsKb}KB > 250KB`);
     if (fontBytes > 120 * 1024) failures.push(`${route}: heading font ${fontKb}KB > 120KB`);
-    if (katexFontBytes > 0) failures.push(`${route}: collapsed KaTeX font downloaded ${katexFontBytes}B > 0`);
+    if (maxKatexFontBytes > 0) failures.push(`${route}: collapsed KaTeX font downloaded ${maxKatexFontBytes}B > 0`);
+    if (offscreenViolations > 0) failures.push(`${route}: ${offscreenViolations} offscreen lab(s) preloaded before scroll`);
+    if (aboveFoldUnready > 0) failures.push(`${route}: ${aboveFoldUnready} above-the-fold lab(s) not ready at ptp:interactive`);
   }
   await context.close();
 
@@ -313,4 +391,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`[bench:perf:load] FAIL ${f}`);
   process.exit(1);
 }
-console.log('[bench:perf:load] PASS — all 22 pages <= 1.5s P50, CLS <= 0.02, JS <= 250KB, Font <= 120KB, LH13 TBT <= 150ms.');
+console.log('[bench:perf:load] PASS — all 22 pages real LCP + 1000ms quiet window <= 1.5s P50, CLS <= 0.02, zero offscreen preload, JS <= 250KB, Font <= 120KB, LH13 TBT <= 150ms.');

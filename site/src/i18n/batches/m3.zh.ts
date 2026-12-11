@@ -36,6 +36,7 @@ export const m3Zh = {
   'lab.ch4.shutter.readout.slit': '有效狭缝宽度',
   'lab.ch4.shutter.readout.speed': '帘幕平均线速',
   'lab.ch4.shutter.readout.open': '全画幅全开窗',
+  'lab.ch4.shutter.state.slitOnly': '仅狭缝扫描',
   'lab.ch4.shutter.readout.efcs': 'EFCS 散景裁切',
   'lab.ch4.shutter.preset.safe125': '1/125 s 安全全开窗',
   'lab.ch4.shutter.preset.xsync250': '1/250 s X-Sync 临界',
@@ -159,4 +160,7 @@ export const m3Zh = {
   'fig.51.keyBase': '底层 4T-APS 逻辑与 Cu-Cu 键合',
   'fig.51.keyOptics': 'DTI 深沟槽与 Bayer 滤色架',
   'fig.51.keyAxis': '片上微透镜与硅穿透光场',
+  'lab.ch4.rolling.state.bands': '{v} 条',
+  'lab.ch6.blc.state.neutral': '中性 {v}×',
+  'lab.ch6.blc.state.magenta': '{v}× 偏洋红',
 } as const;

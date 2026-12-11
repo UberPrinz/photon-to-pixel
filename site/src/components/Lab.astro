@@ -3,6 +3,7 @@ import type { LabId, Locale, ParamSpec, ParamValue } from '@ptp/lab-contract';
 import { getLabManifest } from '../labs/manifests';
 import { loadAnatomyFigure, type AnatomyFigureName } from '../figures/index';
 import { getTranslator, withBase, type I18nKey } from '../i18n/index';
+import { resolveI18nReadout } from '../runtime/lab-store';
 
 export interface Props {
   id: LabId;
@@ -201,7 +202,7 @@ const glPaneClass = surfaceKind === 'paper'
       <div class="ptp-readout">
         <span class="ptp-readout-label" data-fit>{t(r.labelKey)}</span>
         <span class="ptp-readout-val" data-readout-id={r.id} data-fit>
-          {r.format(defaultReadouts[r.id])}
+          {resolveI18nReadout(r.format(defaultReadouts[r.id]), (key) => t(key as I18nKey))}
         </span>
       </div>
     ))}

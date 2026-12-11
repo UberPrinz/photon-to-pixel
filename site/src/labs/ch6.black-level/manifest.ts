@@ -101,7 +101,7 @@ export const manifest: LabManifest<BlackLevelParams, BlackLevelReadouts, I18nKey
       id: 'shadowCastRatio',
       labelKey: 'lab.ch6.blc.readout.cast',
       unit: 'x',
-      format: (v) => (v > 1.05 ? `${v.toFixed(2)}× Magenta` : 'Neutral 1.00×'),
+      format: (v) => (v > 1.05 ? `@i18n:lab.ch6.blc.state.magenta|${v.toFixed(2)}` : '@i18n:lab.ch6.blc.state.neutral|1.00'),
       kernel: 'isp/blc#normalizeBlackLevel',
       cites: ['karaimer-brown-2016'],
     },

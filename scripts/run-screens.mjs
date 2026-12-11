@@ -81,7 +81,7 @@ const ROUTES = [
   { name: 'references-en', url: '/en/references/' },
 ];
 
-// High-DPI 4x detail closeups of representative labs & Hero Anatomy plates
+// Additional 4x detail closeups of representative Hero Anatomy & heavy GPU plates
 const CLOSEUPS = [
   { routeName: 'cover-zh', tag: 'cover-hero', selector: '.ptp-hero' },
   { routeName: 'ch02-lens-optics-zh', tag: 'ch2-double-gauss', selector: '[data-lab-id="ch2.raytrace-double-gauss"]' },
@@ -97,13 +97,14 @@ const CLOSEUPS = [
 ];
 
 const VIEWPORTS = [
-  { tag: '1440', width: 1440, height: 900, dpr: 1 },
-  { tag: '390', width: 390, height: 844, dpr: 2 },
+  { tag: '1440', width: 1440, height: 900 },
+  { tag: '390', width: 390, height: 844 },
 ];
 
 const errors = [];
 let total1x = 0;
-let total4x = 0;
+let total4xMatrix = 0;
+let total4xCloseups = 0;
 
 try {
   // Assert real Apple/Metal GPU (never SwiftShader)
@@ -124,40 +125,39 @@ try {
     throw new Error(`Expected Apple/Metal GPU renderer, got: ${renderer}`);
   }
 
+  // Full 22 pages x 2 viewports (1440/390) x 2 themes (Dark/Light) x BOTH 1x (DPR 1) AND 4x pixel-area (DPR 2) with guard-band checks
   for (const theme of ['dark', 'light']) {
     for (const vp of VIEWPORTS) {
-      const context = await browser.newContext({
+      // 1x full-page sweep
+      const ctx1x = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
-        deviceScaleFactor: vp.dpr,
+        deviceScaleFactor: 1,
       });
-      await context.addInitScript((t) => {
-        localStorage.setItem('ptp:theme', t);
-      }, theme);
-      const page = await context.newPage();
+      await ctx1x.addInitScript((t) => { localStorage.setItem('ptp:theme', t); }, theme);
+      const page1x = await ctx1x.newPage();
       const pageErrors = [];
-      page.on('pageerror', (e) => pageErrors.push(e.message));
-      page.on('console', (msg) => {
+      page1x.on('pageerror', (e) => pageErrors.push(e.message));
+      page1x.on('console', (msg) => {
         if (msg.type() === 'error') pageErrors.push(msg.text());
       });
 
       for (const r of ROUTES) {
         pageErrors.length = 0;
-        const resp = await page.goto(`http://127.0.0.1:${port}${r.url}`, { waitUntil: 'networkidle' });
+        const resp = await page1x.goto(`http://127.0.0.1:${port}${r.url}`, { waitUntil: 'networkidle' });
         if (resp?.status() !== 200) {
-          errors.push(`${r.name} ${vp.tag} ${theme}: HTTP ${resp?.status()}`);
+          errors.push(`${r.name} ${vp.tag} ${theme} 1x: HTTP ${resp?.status()}`);
           continue;
         }
-        await page.waitForFunction(() => Boolean(window.__ptp));
+        await page1x.waitForFunction(() => Boolean(window.__ptp));
 
-        // Scroll through labs on desktop 1440 so visible labs mount cleanly before full-page 1x shot
-        const labIds = await page.evaluate(() =>
+        const labIds = await page1x.evaluate(() =>
           Array.from(document.querySelectorAll('[data-lab-id]')).map((el) => el.getAttribute('data-lab-id')),
         );
         if (labIds.length > 0 && vp.tag === '1440' && r.name.endsWith('-zh')) {
           for (const lid of labIds) {
-            const loc = page.locator(`[data-lab-id="${lid}"]`);
+            const loc = page1x.locator(`[data-lab-id="${lid}"]`);
             await loc.scrollIntoViewIfNeeded();
-            await page.waitForFunction(
+            await page1x.waitForFunction(
               (id) => {
                 const el = document.querySelector(`[data-lab-id="${id}"]`);
                 return el && (el.dataset.state === 'active' || el.dataset.state === 'ready');
@@ -165,15 +165,15 @@ try {
               lid,
               { timeout: 10000 },
             );
-            await page.waitForTimeout(90);
+            await page1x.waitForTimeout(70);
           }
-          await page.evaluate(() => window.scrollTo(0, 0));
-          await page.waitForTimeout(80);
+          await page1x.evaluate(() => window.scrollTo(0, 0));
+          await page1x.waitForTimeout(60);
         } else {
-          await page.waitForTimeout(140);
+          await page1x.waitForTimeout(100);
         }
 
-        const metrics = await page.evaluate(() => {
+        const metrics = await page1x.evaluate(() => {
           const overflowX = document.documentElement.scrollWidth > window.innerWidth + 1;
           const fitOverflows = [];
           for (const el of document.querySelectorAll('[data-fit]')) {
@@ -188,7 +188,6 @@ try {
             return rect.width > 0 && rect.height > 0;
           }).length;
 
-          // Check sibling heading / readout text box overlaps
           const overlaps = [];
           const checkGroup = (nodes) => {
             const rects = Array.from(nodes)
@@ -220,28 +219,92 @@ try {
           };
         });
 
-        if (metrics.overflowX) errors.push(`${r.name} ${vp.tag} ${theme}: horizontal overflow`);
-        if (metrics.fitOverflows.length > 0) errors.push(`${r.name} ${vp.tag} ${theme}: [data-fit] overflow: ${metrics.fitOverflows.join(', ')}`);
-        if (metrics.visibleKatex > 0) errors.push(`${r.name} ${vp.tag} ${theme}: ${metrics.visibleKatex} visible .katex on default layer`);
-        if (metrics.overlaps.length > 0) errors.push(`${r.name} ${vp.tag} ${theme}: bounding-box overlap: ${metrics.overlaps.join(', ')}`);
-        if (metrics.ptpErrors > 0) errors.push(`${r.name} ${vp.tag} ${theme}: ${metrics.ptpErrors} __ptp errors`);
-        if (pageErrors.length > 0) errors.push(`${r.name} ${vp.tag} ${theme}: console/page errors: ${pageErrors.join('; ')}`);
+        if (metrics.overflowX) errors.push(`${r.name} ${vp.tag} ${theme} 1x: horizontal overflow`);
+        if (metrics.fitOverflows.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 1x: [data-fit] overflow: ${metrics.fitOverflows.join(', ')}`);
+        if (metrics.visibleKatex > 0) errors.push(`${r.name} ${vp.tag} ${theme} 1x: ${metrics.visibleKatex} visible .katex on default layer`);
+        if (metrics.overlaps.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 1x: bounding-box overlap: ${metrics.overlaps.join(', ')}`);
+        if (metrics.ptpErrors > 0) errors.push(`${r.name} ${vp.tag} ${theme} 1x: ${metrics.ptpErrors} __ptp errors`);
+        if (pageErrors.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 1x: console/page errors: ${pageErrors.join('; ')}`);
 
         const fullFile = path.join(OUT_DIR, `${r.name}-${vp.tag}-${theme}-1x.png`);
-        await page.screenshot({ path: fullFile, fullPage: true });
+        await page1x.screenshot({ path: fullFile, fullPage: true });
         total1x += 1;
       }
-      await context.close();
+      await ctx1x.close();
+
+      // 4x (2x DPR = 4x pixel area) full 22-page matrix + guard-band verification (top fold + first lab/hero)
+      const ctx4x = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        deviceScaleFactor: 2,
+      });
+      await ctx4x.addInitScript((t) => { localStorage.setItem('ptp:theme', t); }, theme);
+      const page4x = await ctx4x.newPage();
+
+      for (const r of ROUTES) {
+        await page4x.goto(`http://127.0.0.1:${port}${r.url}`, { waitUntil: 'networkidle' });
+        await page4x.waitForFunction(() => Boolean(window.__ptp));
+
+        // Scroll to the first lab if present so 4x matrix checks rendered controls, readouts & canvas guard band
+        const firstLab = page4x.locator('[data-lab-id]').first();
+        if ((await firstLab.count()) > 0) {
+          await firstLab.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          const lid = await firstLab.getAttribute('data-lab-id');
+          if (lid) {
+            await page4x.waitForFunction(
+              (id) => {
+                const el = document.querySelector(`[data-lab-id="${id}"]`);
+                return el && (el.dataset.state === 'active' || el.dataset.state === 'ready');
+              },
+              lid,
+              { timeout: 10000 },
+            );
+          }
+          await page4x.waitForTimeout(120);
+        } else {
+          await page4x.waitForTimeout(80);
+        }
+
+        // Guard-band checks at 4x: viewport horizontal containment, safe inset margin, zero text clip
+        const guard = await page4x.evaluate(() => {
+          const vw = window.innerWidth;
+          const overflowX = document.documentElement.scrollWidth > vw + 1;
+          const guardViolations = [];
+          for (const el of document.querySelectorAll('.ptp-lab, .ptp-hero, .ptp-topbar-inner')) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            if (rect.left < -1 || rect.right > vw + 1) {
+              guardViolations.push(`${el.className.split(' ')[0]} clipped (${rect.left.toFixed(0)}..${rect.right.toFixed(0)} vs ${vw})`);
+            }
+          }
+          const fitClips = [];
+          for (const el of document.querySelectorAll('[data-fit]')) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) continue;
+            if (el.scrollWidth > el.clientWidth + 2) {
+              fitClips.push(el.textContent?.trim().slice(0, 20) ?? '');
+            }
+          }
+          return { overflowX, guardViolations, fitClips, dpr: window.devicePixelRatio };
+        });
+
+        if (guard.dpr < 2) errors.push(`${r.name} ${vp.tag} ${theme} 4x: DPR=${guard.dpr} < 2`);
+        if (guard.overflowX) errors.push(`${r.name} ${vp.tag} ${theme} 4x: horizontal overflow`);
+        if (guard.guardViolations.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: guard-band violation: ${guard.guardViolations.join('; ')}`);
+        if (guard.fitClips.length > 0) errors.push(`${r.name} ${vp.tag} ${theme} 4x: [data-fit] clip: ${guard.fitClips.join(', ')}`);
+
+        const shot4xPath = path.join(OUT_DIR, `${r.name}-${vp.tag}-${theme}-4x.png`);
+        await page4x.screenshot({ path: shot4xPath, fullPage: false });
+        total4xMatrix += 1;
+      }
+      await ctx4x.close();
     }
 
-    // Dedicated high-DPI (2x DPR -> 4x pixel area) detail closeups on 1440x900
+    // Dedicated high-DPI (4x pixel area) detail closeups of 11 Hero Anatomy & heavy GPU plates
     const hdCtx = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
     });
-    await hdCtx.addInitScript((t) => {
-      localStorage.setItem('ptp:theme', t);
-    }, theme);
+    await hdCtx.addInitScript((t) => { localStorage.setItem('ptp:theme', t); }, theme);
     const hdPage = await hdCtx.newPage();
     let currentRoute = '';
     for (const c of CLOSEUPS) {
@@ -265,10 +328,10 @@ try {
           { timeout: 10000 },
         );
       }
-      await hdPage.waitForTimeout(260);
+      await hdPage.waitForTimeout(220);
       const outPath = path.join(OUT_DIR, `closeup-${c.tag}-${theme}-4x.png`);
       await loc.screenshot({ path: outPath });
-      total4x += 1;
+      total4xCloseups += 1;
     }
     await hdCtx.close();
   }
@@ -277,9 +340,11 @@ try {
   server.close();
 }
 
-console.log(`[test:screens] Captured ${total1x} 1x full-page screenshots (22 pages x 2 viewports x 2 themes) + ${total4x} 4x detail closeups.`);
+console.log(
+  `[test:screens] Captured ${total1x} 1x full-page + ${total4xMatrix} 4x full-matrix (22 pages x 2 viewports x 2 themes) + ${total4xCloseups} 4x hero closeups.`,
+);
 if (errors.length > 0) {
   for (const e of errors) console.error(`[test:screens] FAIL ${e}`);
   process.exit(1);
 }
-console.log('[test:screens] PASS — all 22 pages x Dark/Light x 1440/390 verified with 0 errors, 0 overflows, 0 overlaps.');
+console.log('[test:screens] PASS — full 22-page x Dark/Light x 1440/390 x 1x/4x matrix + guard-band verified with 0 errors.');

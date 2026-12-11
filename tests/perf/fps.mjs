@@ -54,6 +54,26 @@ const CHAPTER_LABS = [
   },
 ];
 
+// Explicitly select heavy load-driving controls so perf sweeps never weaken workload
+// (e.g., L7.4 keeps stage=8 full 8-pass pipeline and sweeps probeX + toggles look; L8.1 keeps frames=8 and sweeps wienerC).
+const HEAVY_PARAM_BY_LAB = {
+  'ch7.lut-isp-pipeline': 'probeX',
+  'ch8.hdrplus-merge': 'wienerC',
+  'ch8.gamma-bits': 'exposure_EV',
+  'ch9.dct-jpeg': 'quality',
+};
+
+const WORKER_LABS = new Set([
+  'ch2.raytrace-double-gauss',
+  'ch3.iris-bokeh',
+  'ch6.black-level',
+  'ch6.raw-frontend',
+  'ch7.awb-magenta',
+  'ch7.demosaic-arena',
+  'ch8.hdrplus-merge',
+  'ch9.dct-jpeg',
+]);
+
 function startStaticServer(rootDir) {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
@@ -77,7 +97,7 @@ function startStaticServer(rootDir) {
   });
 }
 
-// Measure 10 seconds of continuous primary control interaction using an independent rAF sampler
+// Measure 10 seconds of continuous heavy primary control interaction using an independent rAF sampler
 async function measureLab10s(page, labId, durationMs = 10_000) {
   const lab = page.locator(`[data-lab-id="${labId}"]`);
   await lab.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -88,14 +108,21 @@ async function measureLab10s(page, labId, durationMs = 10_000) {
   );
   await page.waitForTimeout(160);
 
+  const preferredParam = HEAVY_PARAM_BY_LAB[labId] ?? null;
+
   return page.evaluate(
-    async ({ id, durMs }) => {
+    async ({ id, durMs, preferred }) => {
       const root = document.querySelector(`[data-lab-id="${id}"]`);
-      const slider = root?.querySelector('input[type="range"][data-param]');
+      const slider = (preferred
+        ? root?.querySelector(`input[type="range"][data-param="${preferred}"]`)
+        : null) ?? root?.querySelector('input[type="range"][data-param]');
       const min = slider ? Number(slider.min) : 0;
       const max = slider ? Number(slider.max) : 1;
       const step = slider ? Number(slider.step) || (max - min) / 100 : 1;
       const enumBtns = !slider ? Array.from(root?.querySelectorAll('button[data-param]') ?? []) : [];
+
+      const renderBefore = Number(root?.dataset.renderFrames ?? '0');
+      const workerBefore = Number(root?.dataset.workerDone ?? '0');
 
       if (slider) {
         slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -122,7 +149,6 @@ async function measureLab10s(page, labId, durationMs = 10_000) {
             return;
           }
 
-          // Smoothly sweep primary control every frame
           if (slider) {
             const phase = 0.5 + 0.48 * Math.sin(elapsed * 0.0022);
             const raw = min + phase * (max - min);
@@ -145,18 +171,24 @@ async function measureLab10s(page, labId, durationMs = 10_000) {
         slider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
       }
 
+      const renderAfter = Number(root?.dataset.renderFrames ?? '0');
+      const workerAfter = Number(root?.dataset.workerDone ?? '0');
+
       // Discard first interval per spec §1.2
       const valid = deltas.slice(1).sort((a, b) => a - b);
       const pct = (p) => valid[Math.min(valid.length - 1, Math.floor(valid.length * p))] ?? 999;
       return {
+        param: slider?.dataset.param ?? 'enum',
         samples: valid.length,
+        renderDelta: renderAfter - renderBefore,
+        workerDoneDelta: workerAfter - workerBefore,
         p50: Number(pct(0.5).toFixed(2)),
         p95: Number(pct(0.95).toFixed(2)),
         p99: Number(pct(0.99).toFixed(2)),
         drsScale: Number(root?.dataset.drsScale ?? '1'),
       };
     },
-    { id: labId, durMs: durationMs },
+    { id: labId, durMs: durationMs, preferred: preferredParam },
   );
 }
 
@@ -177,9 +209,11 @@ const browser = await chromium.launch({
 });
 
 const DURATION_MS = Number(process.env.PTP_PERF_DURATION_MS || 10_000);
+const MIN_RENDER_DELTA = Math.max(5, Math.floor((DURATION_MS / 1000) * 3));
 const failures = [];
 const desktopResults = [];
 const mobileResults = [];
+let mobileIspCheck = null;
 let drsReport = null;
 let gpuRenderer = 'unknown';
 
@@ -202,7 +236,7 @@ try {
     throw new Error(`Expected Apple/Metal GPU renderer, got: ${gpuRenderer}`);
   }
 
-  // 2. Desktop 1440x900 10s continuous drag across all 30 labs (P95 <= 18.0 ms)
+  // 2. Desktop 1440x900 10s continuous drag across all 30 labs (P95 <= 18.0 ms + real render/worker activity)
   console.log('[bench:perf:fps] === Profile 1: Desktop 1440x900 (P95 <= 18.0 ms) ===');
   const dCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const dPage = await dCtx.newPage();
@@ -212,11 +246,15 @@ try {
     for (const labId of ch.labs) {
       const m = await measureLab10s(dPage, labId, DURATION_MS);
       desktopResults.push({ labId, ...m });
-      const status = m.p95 <= 18.0 ? 'PASS' : 'FAIL';
+      const workerOk = !WORKER_LABS.has(labId) || m.workerDoneDelta >= 1;
+      const renderOk = m.renderDelta >= MIN_RENDER_DELTA;
+      const status = m.p95 <= 18.0 && renderOk && workerOk ? 'PASS' : 'FAIL';
       console.log(
-        `[bench:perf:fps][desktop] ${status} ${labId.padEnd(26)} samples=${String(m.samples).padStart(3)}  P50=${m.p50.toFixed(1)}ms  P95=${m.p95.toFixed(1)}ms  P99=${m.p99.toFixed(1)}ms`,
+        `[bench:perf:fps][desktop] ${status} ${labId.padEnd(26)} param=${m.param.padEnd(10)} renders=${String(m.renderDelta).padStart(3)} worker=${String(m.workerDoneDelta).padStart(3)} P50=${m.p50.toFixed(1)}ms P95=${m.p95.toFixed(1)}ms P99=${m.p99.toFixed(1)}ms`,
       );
       if (m.p95 > 18.0) failures.push(`desktop ${labId}: P95 ${m.p95}ms > 18.0ms`);
+      if (!renderOk) failures.push(`desktop ${labId}: renderDelta ${m.renderDelta} < ${MIN_RENDER_DELTA} (idle frames!)`);
+      if (!workerOk) failures.push(`desktop ${labId}: workerDoneDelta ${m.workerDoneDelta} < 1`);
     }
   }
   await dCtx.close();
@@ -238,17 +276,40 @@ try {
     for (const labId of ch.labs) {
       const m = await measureLab10s(mPage, labId, DURATION_MS);
       mobileResults.push({ labId, ...m });
-      const status = m.p95 <= 33.3 ? 'PASS' : 'FAIL';
+      const workerOk = !WORKER_LABS.has(labId) || m.workerDoneDelta >= 1;
+      const renderOk = m.renderDelta >= MIN_RENDER_DELTA;
+      const status = m.p95 <= 33.3 && renderOk && workerOk ? 'PASS' : 'FAIL';
       console.log(
-        `[bench:perf:fps][mobile4x] ${status} ${labId.padEnd(26)} samples=${String(m.samples).padStart(3)}  P50=${m.p50.toFixed(1)}ms  P95=${m.p95.toFixed(1)}ms  P99=${m.p99.toFixed(1)}ms`,
+        `[bench:perf:fps][mobile4x] ${status} ${labId.padEnd(26)} param=${m.param.padEnd(10)} renders=${String(m.renderDelta).padStart(3)} worker=${String(m.workerDoneDelta).padStart(3)} P50=${m.p50.toFixed(1)}ms P95=${m.p95.toFixed(1)}ms P99=${m.p99.toFixed(1)}ms`,
       );
       if (m.p95 > 33.3) failures.push(`mobile4x ${labId}: P95 ${m.p95}ms > 33.3ms`);
+      if (!renderOk) failures.push(`mobile4x ${labId}: renderDelta ${m.renderDelta} < ${MIN_RENDER_DELTA}`);
+      if (!workerOk) failures.push(`mobile4x ${labId}: workerDoneDelta ${m.workerDoneDelta} < 1`);
+
+      // Verify P1-3 on mobile lite tier: L7.4 settles to full 1024x768 + 33^3 LUT after pointerup
+      if (labId === 'ch7.lut-isp-pipeline') {
+        await mPage.waitForTimeout(380);
+        mobileIspCheck = await mPage.evaluate(() => {
+          const el = document.querySelector('[data-lab-id="ch7.lut-isp-pipeline"]');
+          return {
+            scale: Number(el?.dataset.drsScale ?? '0'),
+            pipeW: Number(el?.dataset.ispPipeWidth ?? '0'),
+            pipeH: Number(el?.dataset.ispPipeHeight ?? '0'),
+            lutSize: Number(el?.dataset.ispLutSize ?? '0'),
+          };
+        });
+        console.log(`[bench:perf:fps][mobile4x][L7.4] settled=${JSON.stringify(mobileIspCheck)}`);
+        if (mobileIspCheck.pipeW !== 1024 || mobileIspCheck.pipeH !== 768 || mobileIspCheck.lutSize !== 33) {
+          failures.push(`mobile4x L7.4 did not settle to 1024x768 + 33^3 LUT: ${JSON.stringify(mobileIspCheck)}`);
+        }
+      }
     }
   }
   await mCtx.close();
 
-  // 4. DRS Overload (?stress=4) downscale <= 0.75 + pointer-up 200ms settle back to 1.0
-  console.log('[bench:perf:fps] === Profile 3: DRS Overload (?stress=4) & 200ms Full-Res Settle ===');
+  // 4. Real DRS Overload (?stress=4 executes genuine multi-pass GPU load + gl.finish, zero synthetic floor)
+  //    Verify downscale <= 0.75, internal FBO downscale < 1024, and real 200ms full-res 1024x768 settle draw timestamp!
+  console.log('[bench:perf:fps] === Profile 3: Real DRS Overload (?stress=4) & 200ms Full-Res Settle ===');
   const sCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const sPage = await sCtx.newPage();
   await sPage.goto(`${baseUrl}/ch07-color-reconstruction/?stress=4`, { waitUntil: 'networkidle' });
@@ -267,10 +328,16 @@ try {
     const slider = root.querySelector('input[type="range"][data-param="probeX"]');
     slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     let minScale = 1.0;
+    let minPipeW = 1024;
+    const renderStart = Number(root.dataset.renderFrames ?? '0');
     const start = performance.now();
     await new Promise((resolve) => {
       const step = (now) => {
-        if (now - start > 2600) {
+        if (now - start > 2500 && minScale <= 0.75) {
+          resolve();
+          return;
+        }
+        if (now - start > 9000) {
           resolve();
           return;
         }
@@ -278,24 +345,59 @@ try {
         slider.value = v;
         slider.dispatchEvent(new Event('input', { bubbles: true }));
         const sc = Number(root.dataset.drsScale ?? '1');
+        const pw = Number(root.dataset.ispPipeWidth ?? '1024');
         if (sc < minScale) minScale = sc;
+        if (pw > 0 && pw < minPipeW) minPipeW = pw;
         requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
     });
     const scaleBeforeUp = Number(root.dataset.drsScale ?? '1');
+    const renderBeforeUp = Number(root.dataset.renderFrames ?? '0');
     slider.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    return { minScale, scaleBeforeUp };
+    return { minScale, minPipeW, scaleBeforeUp, renderDeltaDuringDrag: renderBeforeUp - renderStart };
   }, stressLab);
 
-  await sPage.waitForTimeout(350);
-  const scaleAfterSettle = Number(await loc.getAttribute('data-drs-scale') ?? '0');
-  drsReport = { labId: stressLab, ...drsDuring, scaleAfterSettle };
+  // Wait for actual full-resolution settle draw timestamp to be recorded AFTER pointerup
+  await sPage.waitForFunction(
+    (id) => {
+      const el = document.querySelector(`[data-lab-id="${id}"]`);
+      const lastIn = Number(el?.dataset.drsLastInputTs ?? '0');
+      const settleDraw = Number(el?.dataset.drsSettleDrawTs ?? '0');
+      return settleDraw > lastIn && el?.dataset.drsScale === '1' && el?.dataset.ispPipeWidth === '1024';
+    },
+    stressLab,
+    { timeout: 3000 },
+  );
+
+  const settleData = await sPage.evaluate((id) => {
+    const el = document.querySelector(`[data-lab-id="${id}"]`);
+    return {
+      scaleAfterSettle: Number(el?.dataset.drsScale ?? '0'),
+      lastInputTs: Number(el?.dataset.drsLastInputTs ?? '0'),
+      settleDrawTs: Number(el?.dataset.drsSettleDrawTs ?? '0'),
+      settleLatencyMs: Number(el?.dataset.drsSettleLatencyMs ?? '0'),
+      settledSurfaceW: Number(el?.dataset.drsWidth ?? '0'),
+      settledSurfaceH: Number(el?.dataset.drsHeight ?? '0'),
+      settledPipeW: Number(el?.dataset.ispPipeWidth ?? '0'),
+      settledPipeH: Number(el?.dataset.ispPipeHeight ?? '0'),
+      lutSize: Number(el?.dataset.ispLutSize ?? '0'),
+    };
+  }, stressLab);
+
+  drsReport = { labId: stressLab, ...drsDuring, ...settleData };
   console.log(
-    `[bench:perf:fps][drs] minScale=${drsDuring.minScale} (<=0.75)  after200msSettle=${scaleAfterSettle} (==1.0)`,
+    `[bench:perf:fps][drs] minScale=${drsDuring.minScale} (<=0.75) minPipeW=${drsDuring.minPipeW} (<1024) settled=${settleData.settledPipeW}x${settleData.settledPipeH} LUT=${settleData.lutSize}^3 settleLatency=${settleData.settleLatencyMs}ms`,
   );
   if (drsDuring.minScale > 0.75) failures.push(`DRS ?stress=4 did not downscale <= 0.75 (got ${drsDuring.minScale})`);
-  if (scaleAfterSettle !== 1) failures.push(`DRS 200ms pointerup settle did not return to 1.0 (got ${scaleAfterSettle})`);
+  if (drsDuring.minPipeW >= 1024) failures.push(`DRS ?stress=4 did not scale internal ISP FBO < 1024 (got ${drsDuring.minPipeW})`);
+  if (settleData.scaleAfterSettle !== 1) failures.push(`DRS 200ms settle did not return to 1.0 (got ${settleData.scaleAfterSettle})`);
+  if (settleData.settledPipeW !== 1024 || settleData.settledPipeH !== 768) {
+    failures.push(`DRS settle did not redraw full 1024x768 ISP FBO (got ${settleData.settledPipeW}x${settleData.settledPipeH})`);
+  }
+  if (!(settleData.settleDrawTs > settleData.lastInputTs && settleData.settleLatencyMs >= 180 && settleData.settleLatencyMs <= 1500)) {
+    failures.push(`DRS settle latency out of expected window: ${settleData.settleLatencyMs}ms`);
+  }
   await sCtx.close();
 } finally {
   await browser.close();
@@ -308,6 +410,7 @@ const report = {
   durationMsPerLab: DURATION_MS,
   desktop: desktopResults,
   mobile4x: mobileResults,
+  mobileIspCheck,
   drs: drsReport,
   failures,
 };
@@ -317,4 +420,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`[bench:perf:fps] FAIL ${f}`);
   process.exit(1);
 }
-console.log('[bench:perf:fps] PASS — all 30 labs desktop P95 <= 18ms, mobile 4x P95 <= 33.3ms, DRS ?stress=4 + 200ms settle verified.');
+console.log('[bench:perf:fps] PASS — all 30 labs real render/worker load verified, desktop P95 <= 18ms, mobile 4x P95 <= 33.3ms, real DRS ?stress=4 + 200ms 1024x768 settle verified.');

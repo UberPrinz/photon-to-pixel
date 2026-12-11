@@ -215,4 +215,6 @@ export const m2En = {
   'fig.33.keyBase': 'Chassis & stator magnet yokes',
   'fig.33.keyOptics': 'Ceramic balls & floating stage',
   'fig.33.keyAxis': '36×24 mm full-frame CMOS die',
+  'lab.ch3.pdaf.state.oneShot': '1-Shot Lock',
+  'lab.ch3.pdaf.state.steps': '{v} steps',
 } as const satisfies Record<keyof typeof m2Zh, string>;

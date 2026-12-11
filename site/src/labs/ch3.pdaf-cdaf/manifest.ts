@@ -88,7 +88,7 @@ export const manifest: LabManifest<PdafParams, PdafReadouts, I18nKey> = {
       id: 'motorSteps',
       labelKey: 'lab.ch3.af.readout.dir',
       unit: 'none',
-      format: (v) => (v === 1 ? '1-Shot Lock' : `${Math.round(v)} steps`),
+      format: (v) => (v === 1 ? '@i18n:lab.ch3.pdaf.state.oneShot' : `@i18n:lab.ch3.pdaf.state.steps|${Math.round(v)}`),
       kernel: 'camera/afPdafCdaf#cdafHillStep',
       cites: ['pertuz-2013', 'canon-dpaf-2013'],
     },

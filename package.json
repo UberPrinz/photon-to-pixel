@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace @ptp/site",
-    "build": "node scripts/build-fonts.mjs && node scripts/check-figures.mjs --build && npm run build --workspace @ptp/site",
+    "build": "node scripts/check-cites.mjs && node scripts/build-fonts.mjs && node scripts/check-figures.mjs --build && npm run build --workspace @ptp/site",
     "typecheck": "tsc --noEmit -p packages/lab-contract && tsc --noEmit -p packages/physics && tsc --noEmit -p packages/physics/test && tsc --noEmit -p packages/shader-kernels && npm run typecheck --workspace @ptp/site",
     "lint:arch": "node scripts/lint-arch.mjs",
     "test:physics": "npm test --workspace @ptp/physics",

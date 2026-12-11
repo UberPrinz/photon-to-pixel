@@ -101,7 +101,7 @@ export const manifest: LabManifest<RollingParams, RollingReadouts, I18nKey> = {
       id: 'flickerBands',
       labelKey: 'lab.ch4.rolling.readout.bands',
       unit: 'none',
-      format: (v) => `${v.toFixed(2)} cyc`,
+      format: (v) => `@i18n:lab.ch4.rolling.state.bands|${v.toFixed(2)}`,
       kernel: 'camera/shutterKinematics#flickerBands',
       cites: ['kasson-rolling-2023'],
     },

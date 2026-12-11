@@ -15,7 +15,7 @@
 **范围**：
 - **纯静态 9 章多页出版站点**（中英镜像各 11 页：封面与总目录 `/`、9 章独立路由 `/ch01-light-vision/` … `/ch09-codec-display/`、参考文献页 `/references/` 及 `/404.html`），辅以跨文档 View Transitions、下一章预取及 `sessionStorage` 跨语种实验台参数无感交接。
 - **双轨分层阅读与文献索引**：默认层零公式阻塞，10 秒直觉可读；可折叠“硬核层”承载构建期静态预渲染 KaTeX 公式（客户端 0 B KaTeX JS）、工程权衡与站末 ≥ 40 条（目标完整收录调研库 70+ 去重条目）一手权威文献及反向链接。
-- **30 个三引擎同源实验台**（覆盖 4 份调研全部蓝图，含 22 台 WebGL2、7 座 Anatomy 等轴测剖面［5 Hero + 2 Figure］、8 台 Worker 像素计算），每台均配备 2–3 个一键复现经典现象预设与复位按钮。
+- **30 个三引擎同源实验台**（覆盖 4 份调研全部蓝图，含 21 台 WebGL2、7 座 Anatomy 等轴测剖面［5 Hero + 2 Figure］、8 台 Worker 像素计算），每台均配备 2–3 个一键复现经典现象预设与复位按钮。
 - **双主题与双语**：首次访问默认 **Optical Darkroom（Dark 光学暗室）**，`<head>` 同步阻塞脚本零闪烁恢复；支持一键切换 **Swiss Warm Paper（Light 瑞士暖纸）**，Light 模式 WebGL 采用纸面物理墨色契约（禁 `screen`、禁简单反色）；中英双语（默认中文）100% 完整镜像切换。
 - **可实施范围**：本方案覆盖 Ch.1–Ch.9 全量功能、物理与着色器内核、三引擎运行时、7 座 Anatomy 图解及 L0–L4 验收体系，全部模块均为已定稿可实施范围，无阻塞待定项。
 - **交付计划**：见 [docs/plans/photon_to_pixel_arch.md](../plans/photon_to_pixel_arch.md)（M0–M5 分里程碑交付）。
@@ -35,7 +35,7 @@
 | **30 个三引擎同源物理实验台**（功能 · `REQ-03`） | 逐一加载全部 30 个实验台（超额满足 ≥ 24 台下限），拖动控件、点击预设与复位按钮 | 每个实验台控件变更后，图解/解剖几何、WebGL2/Canvas 画面与精密等宽读数均由 `@ptp/physics` 同一纯函数驱动，在下一帧同步更新且 DOM 读数字符串与 `format(derive(params))` 完全一致；SSR 默认读数与运行时首帧读数一致；每台提供 2–3 个一键预设与 1 个复位按钮，点击复位精确恢复默认参数与读数 |
 | **暗室/暖纸双主题零闪烁切换与无障碍对比度**（功能＋无障碍 · `REQ-04`） | 首次访问（无 `localStorage`）、刷新页面及反复点击顶栏主题按钮 | 首访默认呈现 Optical Darkroom（Dark）；刷新与首屏绘制零白屏/反色闪烁（`<head>` 同步恢复 `ptp:theme`）；切换主题时页面与全部可见画布在同一帧换色（混合态 ≤ 1 帧 / 16.7 ms）；Light 模式 WebGL 遵循纸面物理墨色与暗腔承托契约（无反色脏灰、无空域白光晕）；全站正文与信息文字对比度 ≥ 4.5:1，控件/刻度/标注 ≥ 3:1（WCAG 2.2 AA） |
 | **中英双语 100% 完整镜像切换**（功能 · `REQ-05`） | 默认访问中文页面，在任意章锚点与已调参实验台点击语言开关切换至英文及切回 | 跳转至镜像 URL（`/ch0X-.../#anchor` ↔ `/en/ch0X-.../#anchor`）并通过 `sessionStorage` 保留视口内实验台参数；UI 词典与 9 章正文 100% 对齐，零缺失 key、零未译残留（英文页零非术语 CJK，中文页零整句未译英文）；390 px 与 1440 px 下全部带 `data-fit` 的按钮、标签、读数框无截断溢出（`scrollWidth <= clientWidth + 1`） |
-| **无 WebGL2、Context 丢失、减动效降级与键盘可达**（功能＋无障碍 · `REQ-06`） | 禁用 WebGL2、注入 `WEBGL_lose_context`、开启 `prefers-reduced-motion: reduce` 或仅用键盘操作 | 无 WebGL2 时全部 22 台 GL 实验台呈现对应主题的构建期高清 AVIF 静态图，控件与实时读数仍由 CPU 驱动工作，纯 SVG/C2D 实验台完全可交互；Context 丢失后 1 帧内切静态图，3 s 内恢复并还原画面，60 s 内丢失 ≥ 2 次则本会话稳定降级为 `static`；减动效遵循 WCAG 2.3.3，关闭自动播放与巡游动画、缓动直达目标，保留手动输入逐帧响应；全流程 `pageerror = 0`、`console.error = 0`；全部控件 `Tab`/`Arrow`/`Enter`/`Space` 可达且焦点环对比度 ≥ 3:1 |
+| **无 WebGL2、Context 丢失、减动效降级与键盘可达**（功能＋无障碍 · `REQ-06`） | 禁用 WebGL2、注入 `WEBGL_lose_context`、开启 `prefers-reduced-motion: reduce` 或仅用键盘操作 | 无 WebGL2 时全部 21 台 GL 实验台呈现对应主题的构建期高清 AVIF 静态图，控件与实时读数仍由 CPU 驱动工作，纯 SVG/C2D 实验台完全可交互；Context 丢失后 1 帧内切静态图，3 s 内恢复并还原画面，60 s 内丢失 ≥ 2 次则本会话稳定降级为 `static`；减动效遵循 WCAG 2.3.3，关闭自动播放与巡游动画、缓动直达目标，保留手动输入逐帧响应；全流程 `pageerror = 0`、`console.error = 0`；全部控件 `Tab`/`Arrow`/`Enter`/`Space` 可达且焦点环对比度 ≥ 3:1 |
 | **双精度物理核 Golden 单测与 GPU-CPU 一致性**（质量 · `REQ-07`） | 运行物理学单测套件、覆盖率门禁与着色器对拍测试 | 4 份调研文档（`docs/research/01..04.md`）中的全部 Golden Test Cases（ID 覆盖率 100%）在 IEEE-754 `Float64` 下 100% 通过（按各用例 `tol_rel`/`tol_abs` 或默认 `1e-6`、8-bit 精确匹配）；`@ptp/shader-kernels` 每个 `ptp_*` GLSL 函数均配对拍夹具，8-bit 显示误差 `|Δ| ≤ 1/255`，float 中间量相对误差 ≤ `1e-3` |
 | **交互帧率、资源治理与离屏/静止零空转**（性能 · `PERF-01`） | ① 桌面 1440×900 连续拖动每台实验台主控件 10 s；② 移动仿真 390×844（DPR 3 + CDP 4× CPU 节流）同操作 10 s；③ 超载压测与滚离/静止观测 | 纯无头 Metal Chrome（断言非 `SwiftShader`）下：桌面帧间隔 P95 ≤ 18 ms（≥ 55 fps），移动 4× 仿真 P95 ≤ 33.3 ms（≥ 30 fps）；每页活跃 WebGL2 上下文默认恒为 `1`（回退策略 ≤ 3），同帧最多呈现 `3` 画布，GPU 记账上限 `full 192 MB / lite 96 MB` 超限时按 LRU 静默淘汰离屏台并核对归零；超载时 DRS 在 `[0.5, 1.0]` 动态降分辨率保帧率并在松手 200 ms 后补全满分辨率；离屏 1 帧内停帧，无交互且巡游结束后（巡游默认播 2 轮自动停止）静止 3 s 内渲染帧数为 `0` |
 | **7 座 Anatomy 几何零穿模与多端视觉零错位**（质量 · `PERF-02`） | 运行 7 座 Anatomy 构建审计、双主题全姿态线端检查及 1440/390 双主题双语 1×/4× 截图 | 全部 7 座图解（5 Hero ≥ 80 零件，2 Figure ≥ 40 零件）`--audit` 输出 `audit passed`（穿模/松端/折叠/深度序错误 = 0）；`lines.mjs` 在 Dark/Light 双主题及全部静止/预设姿态输出 `line ends: 0`；全站 22 页无横向滚动条（`scrollWidth <= innerWidth`）、文字包围盒零重叠、`console.error = 0`、`pageerror = 0` |
@@ -114,7 +114,7 @@ flowchart TB
             ASTRO["astro build · unified() KaTeX 预渲染 + SSR 默认读数"]
             FONTS["scripts/build-fonts.mjs · 按章标题思源宋体子集 <=120KB"]
             FIGB["site/src/figures/*/build.mjs · 7 座 Anatomy + auditOrExit"]
-            POST["scripts/capture-posters.mjs · 22 台双主题 AVIF 降级图"]
+            POST["scripts/capture-posters.mjs · 21 台双主题 AVIF 降级图"]
             CHK["scripts/check-*.mjs + verify-dist.mjs · i18n/文献/Golden/预算"]
         end
         VEND["vendor/anatomy-kit · 固定版本 MIT 套件"]
@@ -224,7 +224,7 @@ photon-to-pixel/
 │   ├── astro.config.mjs                  # output:'static' + mdx() + unified(remarkMath, rehypeKatex)
 │   ├── public/
 │   │   ├── fonts/                        # 构建期脚本生成的按章 Noto Serif SC woff2 子集
-│   │   └── posters/                      # 构建期生成的 22 台 GL 实验台 {dark,light}.avif 降级图
+│   │   └── posters/                      # 构建期生成的 21 台 GL 实验台 {dark,light}.avif 降级图
 │   └── src/
 │       ├── styles/                       # tokens.css（SSOT + WCAG AA 覆写 --anatomy-*）, darkroom.css, warmpaper.css, typography.css
 │       ├── gl/                           # ink.glsl (ptp_present / inkFor), theme-ubo.glsl
@@ -304,27 +304,27 @@ photon-to-pixel/
 | `L3.2` | `ch3.pdaf-cdaf` | 3 | Dual-Pixel PDAF vs CDAF | `ISO + GL + C2D` | 主线程；`IsoGlLayer` 双光锥夹层 | `camera/afPdafCdaf` | `fig32-pdaf`（`Fig 3.2` · Hero ≥80 零件） |
 | `L3.3` | `ch3.ibis-stage` | 3 | 五轴 IBIS 磁浮与抖动模拟 | `ISO + GL` | 主线程；GPU 运动拖影 | `camera/ibisOis` | `fig33-ibis`（`Fig 3.3` · Hero ≥80 零件） |
 | `L4.1` | `ch4.metering-equivalence` | 4 | 中灰测光与画幅等效天平 | `C2D` | 主线程 `derive` | `camera/exposureIso` | — |
-| `L4.2` | `ch4.focal-plane-shutter` | 4 | 双帘幕狭缝、EFCS 与闪光同步 | `ISO + GL` | 主线程；帘幕扫频可视化 | `camera/shutterKinematics` | `fig42-shutter`（`Fig 4.2` · Hero ≥80 零件） |
-| `L4.3` | `ch4.rolling-global` | 4 | 卷帘果冻、频闪与全局快门 | `GL` | GPU 逐行时序光栅 | `camera/shutterKinematics` | — |
-| `L5.1` | `ch5.pixel-stack-cds` | 5 | BSI CMOS 纵剖面与 4T-APS+CDS | `ISO + GL` | 主线程；`IsoGlLayer` 硅层穿透光夹层 | `camera/cmosPixel` | `fig51-cmos`（`Fig 5.1` · Hero ≥80 零件） |
-| `L5.2` | `ch5.dcg-ptc` | 5 | 双原生 ISO (DCG) 与 EMVA 1288 PTC | `C2D + GL` | 主线程曲线；GPU 哈希 RNG 噪点样张 | `camera/emva1288` | — |
+| `L4.2` | `ch4.focal-plane-shutter` | 4 | 双帘幕狭缝、EFCS 与闪光同步 | `ISO + C2D` | 主线程；等轴测双帘幕与 24 mm 狭缝扫描图 | `camera/shutterKinematics` | `fig42-shutter`（`Fig 4.2` · Hero ≥80 零件） |
+| `L4.3` | `ch4.rolling-global` | 4 | 卷帘果冻、频闪与全局快门 | `GL + C2D` | GPU 逐行时序光栅 + 读出波形图 | `camera/shutterKinematics` | — |
+| `L5.1` | `ch5.pixel-stack-cds` | 5 | BSI CMOS 纵剖面与 4T-APS+CDS | `ISO + GL + C2D` | 主线程；`IsoGlLayer` 硅层穿透光夹层 + 势阱时序图 | `camera/cmosPixel` | `fig51-cmos`（`Fig 5.1` · Hero ≥80 零件） |
+| `L5.2` | `ch5.dcg-ptc` | 5 | 双原生 ISO (DCG) 与 EMVA 1288 PTC | `GL + C2D` | 主线程曲线；GPU 哈希 RNG 噪点样张 | `camera/emva1288` | — |
 | `L6.1` | `ch6.black-level` | 6 | 黑电平显微镜 | `C2D + PX` | `PX` (`blc.average`, `stats.histogram`) | `isp/blc` | — |
-| `L6.2` | `ch6.raw-frontend` | 6 | DPC / Mesh LSC / GIC 体检室 | `GL + PX` | GPU 显示；四角 σ 统计放 `PX` (`stats.cornerSigma`) | `isp/dpc`, `isp/lsc`, `isp/gicAnscombe` | — |
-| `L6.3` | `ch6.anscombe` | 6 | Anscombe 方差稳定器 (GAT) | `C2D + GL` | 主线程 1D 方差曲线 | `isp/gicAnscombe` | — |
-| `L7.1` | `ch7.awb-magenta` | 7 | 白平衡陷阱与粉红高光解剖台 | `GL + PX` | GPU WB；Minkowski 统计放 `PX` (`stats.minkowski`) | `isp/awb` | — |
-| `L7.2` | `ch7.demosaic-arena` | 7 | 去马赛克四档擂台与 2D 频谱 | `GL + PX` | GPU 4 算法实时分屏；2D FFT 频谱放 `PX` (`demosaic.fft`) | `isp/demosaic` | — |
+| `L6.2` | `ch6.raw-frontend` | 6 | DPC / Mesh LSC / GIC 体检室 | `GL + C2D + PX` | GPU 显示；四角 σ 统计放 `PX` (`stats.cornerSigma`) | `isp/dpc`, `isp/lsc`, `isp/gicAnscombe` | — |
+| `L6.3` | `ch6.anscombe` | 6 | Anscombe 方差稳定器 (GAT) | `C2D` | 主线程 1D 方差曲线与灰阶噪点带 | `isp/gicAnscombe` | — |
+| `L7.1` | `ch7.awb-magenta` | 7 | 白平衡陷阱与粉红高光解剖台 | `GL + C2D + PX` | GPU WB；Minkowski 统计放 `PX` (`stats.minkowski`) | `isp/awb` | — |
+| `L7.2` | `ch7.demosaic-arena` | 7 | 去马赛克四档擂台与 2D 频谱 | `GL + C2D + PX` | GPU 4 算法实时分屏；2D FFT 频谱放 `PX` (`demosaic.fft`) | `isp/demosaic` | — |
 | `L7.3` | `ch7.ccm-noise` | 7 | CCM 矩阵与噪声爆炸天平 | `GL + C2D` | 主线程 `Σm²` 与 CIE 三角；GPU CCM | `isp/colorMatrix` | — |
-| `L7.4` | `ch7.lut-isp-pipeline` | 7 | 3D LUT 立方体与 8 步 ISP 总装台 | `GL` | **P3 锁定**：`1024×768` RGBA16F 8-Pass（33³ 四面体 LUT）+ DRS `[0.5, 1.0]`；探针像素走 CPU 真值 | `isp/lut3d`, `isp/ispPipeline` | — |
-| `L8.1` | `ch8.hdrplus-merge` | 8 | HDR+ 多帧对齐与 Wiener 频域融合 | `GL + PX` | **P3 锁定**：`PX` (`hdrplus.merge`) **Y 亮度通道 16×16 2D FFT + 色度轻融合 + 频谱缓存**（`full: 256×192→512×384`, `lite: 192×144→384×288`, `N=8`） | `display/hdrMerge` | — |
+| `L7.4` | `ch7.lut-isp-pipeline` | 7 | 3D LUT 立方体与 8 步 ISP 总装台 | `GL + C2D` | **P3 锁定**：`1024×768` RGBA16F 8-Pass（33³ 四面体 LUT）+ DRS `[0.5, 1.0]`；探针像素走 CPU 真值 | `isp/lut3d`, `isp/ispPipeline` | — |
+| `L8.1` | `ch8.hdrplus-merge` | 8 | HDR+ 多帧对齐与 Wiener 频域融合 | `C2D + PX` | **P3 锁定**：`PX` (`hdrplus.merge`) **Y 亮度通道 16×16 2D FFT + 色度轻融合 + 频谱缓存**（`full: 256×192→512×384`, `lite: 192×144→384×288`, `N=8`） | `display/hdrMerge` | — |
 | `L8.2` | `ch8.bilateral-usm` | 8 | 高斯 vs 双边滤波 + USM 光晕 | `GL + C2D` | GPU 2D 滤波；主线程 1D 亮度剖面 | `display/denoiseSharpen` | — |
 | `L8.3` | `ch8.gamma-bits` | 8 | 线性光 vs Gamma 比特分配与 18% 中灰 | `C2D` | 主线程 `derive` | `display/toneMapping` | — |
 | `L8.4` | `ch8.tmo-arena` | 8 | Tone Mapping 竞技场 (ACES vs AgX) | `GL + C2D` | GPU HDR 霓虹场景；主线程 S 曲线 | `display/toneMapping` | — |
-| `L9.1` | `ch9.ycbcr-subsampling` | 9 | YCbCr 分离与 4:2:0 红蓝文字破绽 | `GL` | GPU 采样 + 8× 放大镜 | `display/ycbcrSubsample` | — |
+| `L9.1` | `ch9.ycbcr-subsampling` | 9 | YCbCr 分离与 4:2:0 红蓝文字破绽 | `GL + C2D` | GPU 采样 + 8× 放大镜 | `display/ycbcrSubsample` | — |
 | `L9.2` | `ch9.dct-jpeg` | 9 | 8×8 DCT 64 基函数与 JPEG 量化 | `C2D + PX` | 单块主线程秒算；整图 256² 放 `PX` (`jpeg.image`) | `display/jpegDct` | — |
-| `L9.3` | `ch9.gainmap-hdr` | 9 | UltraHDR Gain Map 自适应提亮 | `GL` | GPU ISO 21496-1 Gain Map 合成 + 探针 | `display/gainMap` | — |
+| `L9.3` | `ch9.gainmap-hdr` | 9 | UltraHDR Gain Map 自适应提亮 | `GL + C2D` | GPU ISO 21496-1 Gain Map 合成 + 探针 | `display/gainMap` | — |
 | `L9.4` | `ch9.display-microscope` | 9 | LCD vs OLED 子像素与蓝噪抖动 | `GL + ISO` | GPU 40× 子像素光栅 + 蓝噪声 | `display/displaySubpixel` | `fig94-subpixel`（`Fig 9.4` · Figure ≥40 零件） |
 
-> 汇总：共 **30 台实验台**（`GL` 22 台、`ISO` 7 座 Anatomy 图解［5 Hero + 2 Figure］、`PX` 8 台）。测试图像源默认 100% 由 `packages/physics/src/patterns/` 程序化生成（零外部大光栅图，任意放大无锯齿）；若确需实拍素材，限定 CC0、≤ 512×384、half-float 二进制并懒加载。
+> 汇总：共 **30 台实验台**（`GL` 21 台、`ISO` 7 座 Anatomy 图解［5 Hero + 2 Figure］、`PX` 8 台）。测试图像源默认 100% 由 `packages/physics/src/patterns/` 程序化生成（零外部大光栅图，任意放大无锯齿）；若确需实拍素材，限定 CC0、≤ 512×384、half-float 二进制并懒加载。
 
 ### 4.5 实验台生命周期、帧调度、GPU 治理与双主题物理渲染
 

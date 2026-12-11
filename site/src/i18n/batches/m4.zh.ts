@@ -254,4 +254,5 @@ export const m4Zh = {
   'lab.ch9.display.preset.lcd': 'LCD 背光暗场漏光',
   'lab.ch9.display.preset.oled': 'OLED PenTile 纯黑自发光',
   'lab.ch9.display.preset.dither': '开启蓝噪声抖动消色带',
+  'lab.ch8.gamma.state.codes': '{v} 阶',
 } as const;

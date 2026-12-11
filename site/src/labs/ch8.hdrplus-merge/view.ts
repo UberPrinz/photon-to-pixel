@@ -6,6 +6,9 @@ import { getPlotPalette } from '../shared/plot-theme';
 import type { I18nKey } from '../../i18n/zh';
 import type { HdrPlusParams, HdrPlusReadouts } from './manifest';
 
+// Single stable asset key so switching frames/motion replaces the active burst cleanly across all workers
+const HDR_ASSET_KEY = 'hdrplus:active';
+
 // Deterministic PRNG for realistic burst shot + read noise
 function makeRng(seed: number) {
   let s = seed >>> 0;
@@ -33,12 +36,10 @@ function synthesizeBurst(w: number, h: number, frames: number, motion: boolean):
       const sy = (y - shiftY) / h;
       for (let x = 0; x < w; x += 1) {
         const sx = (x - shiftX) / w;
-        // Night cityscape gradient + warm lit window grid + bright streetlamp (underexposed to save highlights)
         let r = 0.045 + 0.03 * (1 - sy);
         let g = 0.055 + 0.035 * (1 - sy);
         let b = 0.095 + 0.05 * (1 - sy);
 
-        // Building silhouettes & warm windows
         const bldgTop = sx < 0.32 ? 0.28 : sx < 0.65 ? 0.20 : 0.34;
         if (sy > bldgTop && sy < 0.78) {
           r = 0.05;
@@ -52,21 +53,19 @@ function synthesizeBurst(w: number, h: number, frames: number, motion: boolean):
             b = 0.24;
           }
         }
-        // Bright streetlamp orb
         const lampD = Math.hypot((sx - 0.78) * 1.33, sy - 0.24);
         const lamp = Math.exp(-lampD * lampD * 95) * 0.92;
         r += lamp;
         g += lamp * 0.92;
         b += lamp * 0.75;
 
-        // Wet street reflection bottom
         if (sy >= 0.78) {
           r = 0.045 + 0.05 * Math.sin(sx * 45) ** 2;
           g = 0.055 + 0.05 * Math.sin(sx * 45) ** 2;
           b = 0.085 + 0.07 * Math.sin(sx * 45) ** 2;
         }
 
-        // Moving luminous vehicle across bottom lane (placed squarely in the merged right half so Wiener deghosting is unmistakably visible!)
+        // Moving luminous vehicle across bottom lane (placed in right half so Wiener deghosting is visible)
         const carX = motion ? 0.56 + f * 0.045 : 0.64;
         if (Math.abs(sx - carX) < 0.09 && sy > 0.66 && sy < 0.82) {
           r = 0.85;
@@ -79,7 +78,6 @@ function synthesizeBurst(w: number, h: number, frames: number, motion: boolean):
           }
         }
 
-        // Realistic heavy underexposed shadow noise (Gaussian + Poisson approx)
         const n1 = (rng() + rng() + rng() - 1.5) * 0.11;
         const n2 = (rng() + rng() + rng() - 1.5) * 0.11;
         const n3 = (rng() + rng() + rng() - 1.5) * 0.12;
@@ -103,7 +101,6 @@ function rgbFloatToCanvas(data: Float32Array, w: number, h: number): HTMLCanvasE
   if (!ctx2) return c;
   const img = ctx2.createImageData(w, h);
   for (let i = 0; i < w * h; i += 1) {
-    // Lift underexposed shadows gently (sRGB OETF) so noise reduction is unmistakably visible
     const r = display.srgbOetf(Math.min(1, Math.max(0, data[i * 3]! * 1.35)));
     const g = display.srgbOetf(Math.min(1, Math.max(0, data[i * 3 + 1]! * 1.35)));
     const b = display.srgbOetf(Math.min(1, Math.max(0, data[i * 3 + 2]! * 1.35)));
@@ -121,8 +118,12 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
   let c2d: HiDpiCanvas2D | null = null;
   let mergedCanvas: HTMLCanvasElement | null = null;
   let refCanvas: HTMLCanvasElement | null = null;
-  let lastAssetKey = '';
-  const registeredAssets = new Set<string>();
+  let currentBurstSig = '';
+  let burstEpoch = 0;
+  const seqToBurstEpoch = new Map<number, number>();
+  let recycledOutBuffer: ArrayBuffer | null = null;
+  let actualTileCount = 0;
+  let theme: ThemeMode = 'dark';
   let lastMs = 0;
   let seq = 0;
   let dirty = true;
@@ -130,32 +131,63 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
   let unsubWorker: (() => void) | null = null;
   let resizeObs: ResizeObserver | null = null;
 
-  // P3 LOCKED SPEC: full = 256x192 -> 512x384, lite = 192x144 -> 384x288, mode = 'y' (Y-channel 16x16 2D FFT cached!)
+  // P3 LOCKED SPEC: full = 256x192 -> 512x384 (825 tiles), lite = 192x144 -> 384x288 (475 tiles), mode = 'y'
   const burstDims = () => (ctx?.tier === 'lite' ? { w: 192, h: 144 } : { w: 256, h: 192 });
+
+  const syncTileReadout = (tileCount: number) => {
+    if (!ctx) return;
+    actualTileCount = tileCount;
+    ctx.root.dataset.hdrTileCount = String(tileCount);
+    const el = ctx.root.querySelector<HTMLElement>('[data-readout-id="tileCount"]');
+    if (el) el.textContent = String(Math.round(tileCount));
+  };
 
   const ensureBurstAndDispatch = () => {
     if (!ctx?.pixel) return;
     const p = ctx.store.get();
     const { w, h } = burstDims();
     const frames = Math.max(1, Math.round(p.frames));
-    const assetKey = `hdrplus:${w}x${h}:n${frames}:m${p.motion ? 1 : 0}`;
+    const sig = `${w}x${h}:n${frames}:m${p.motion ? 1 : 0}`;
+    const expectedTiles = display.computeHdrTileGrid(w, h, 16).tileCount;
+    syncTileReadout(expectedTiles);
 
-    if (!registeredAssets.has(assetKey)) {
+    if (sig !== currentBurstSig) {
+      currentBurstSig = sig;
+      burstEpoch += 1;
+      // Rebuild burst & update left refCanvas in lockstep; clear right mergedCanvas until matching epoch completes
       const { buffers, refPreview } = synthesizeBurst(w, h, frames, p.motion);
       refCanvas = rgbFloatToCanvas(refPreview, w, h);
-      ctx.pixel.registerAsset(assetKey, buffers);
-      registeredAssets.add(assetKey);
+      mergedCanvas = null;
+      ctx.root.dataset.hdrBurstSig = sig;
+      // Replace the single active burst asset across all workers (frees prior burst spectra immediately)
+      ctx.pixel.registerAsset(HDR_ASSET_KEY, buffers);
     }
-    lastAssetKey = assetKey;
 
-    // Submit with assetKey ONLY -> Worker reuses cached 16x16 2D FFT spectra when dragging c or sigma!
+    // Recycle previous output ArrayBuffer when dimensions match (zero per-drag allocation)
+    const outW = w * 2;
+    const outH = h * 2;
+    const expectedOutBytes = outW * outH * 3 * Float32Array.BYTES_PER_ELEMENT;
+    let outBuffers: ArrayBuffer[] | undefined;
+    if (recycledOutBuffer && recycledOutBuffer.byteLength === expectedOutBytes) {
+      outBuffers = [recycledOutBuffer];
+      recycledOutBuffer = null;
+    }
+
+    // Submit with stable HDR_ASSET_KEY -> Worker reuses cached 16x16 2D FFT spectra when dragging c or sigma!
     seq += 1;
+    seqToBurstEpoch.set(seq, burstEpoch);
+    // Keep map bounded
+    if (seqToBurstEpoch.size > 32) {
+      const oldest = seqToBurstEpoch.keys().next().value;
+      if (oldest !== undefined) seqToBurstEpoch.delete(oldest);
+    }
     ctx.pixel.submit({
       labId: 'ch8.hdrplus-merge',
       op: 'hdrplus.merge',
       seq,
       scale: 'full',
-      assetKey,
+      assetKey: HDR_ASSET_KEY,
+      ...(outBuffers ? { outBuffers } : {}),
       params: {
         mode: 'y',
         searchRadius_px: 4,
@@ -170,8 +202,9 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
 
   const draw = () => {
     if (!ctx || !c2d) return;
+    theme = ctx.theme;
     const p = ctx.store.get();
-    const pal = getPlotPalette(ctx.theme);
+    const pal = getPlotPalette(theme);
     const g = c2d.ctx;
     const W = c2d.width;
     const H = c2d.height;
@@ -192,13 +225,12 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
     g.font = '600 11px ui-monospace, SFMono-Regular, monospace';
     g.fillText(
       isEn
-        ? `LEFT: SINGLE RAW · RIGHT: ${Math.round(p.frames)}-FRAME FFT WIENER (${lastMs > 0 ? `${lastMs.toFixed(0)} ms` : 'computing…'})`
-        : `左: 单帧欠曝原图 · 右: ${Math.round(p.frames)} 帧 Y 通道 2D FFT 融合 (${lastMs > 0 ? `${lastMs.toFixed(0)} ms` : '计算中…'})`,
+        ? `LEFT: SINGLE RAW · RIGHT: ${Math.round(p.frames)}-FRAME FFT WIENER (${actualTileCount} tiles · ${lastMs > 0 ? `${lastMs.toFixed(0)} ms` : 'computing…'})`
+        : `左: 单帧欠曝原图 · 右: ${Math.round(p.frames)} 帧 Y 通道 2D FFT (${actualTileCount} 瓦片 · ${lastMs > 0 ? `${lastMs.toFixed(0)} ms` : '计算中…'})`,
       imgX,
       18,
     );
 
-    // Draw Left (single noisy reference frame) vs Right (Wiener FFT merged frame)
     if (refCanvas) {
       g.save();
       g.beginPath();
@@ -247,7 +279,6 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
       const gw = pw - 44;
       const gh = Math.max(54, ph - 82);
 
-      // Axes & scientific ticks
       g.strokeStyle = pal.grid;
       g.lineWidth = 1;
       for (const yv of [0.25, 0.5, 0.75, 1.0]) {
@@ -273,7 +304,6 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
       g.lineTo(gx + gw, gy + gh);
       g.stroke();
 
-      // Plot A_z(r) = r^2 / (r^2 + c) for r = |D|/sigma in [0, 10]
       g.strokeStyle = pal.cyan;
       g.lineWidth = 2.2;
       g.beginPath();
@@ -287,7 +317,6 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
       }
       g.stroke();
 
-      // Mark static noise zone (r=1, green) & moving car ghost zone (r=0.28/sigma, crimson)
       const azStatic = display.wienerShrinkage(1, 1, p.wienerC);
       g.fillStyle = pal.emerald;
       g.beginPath();
@@ -320,6 +349,7 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
   return {
     mount(labCtx) {
       ctx = labCtx;
+      theme = labCtx.theme;
       const c2dCanvas = ctx.root.querySelector<HTMLCanvasElement>('[data-lab-c2d]');
       if (c2dCanvas) c2d = createHiDpiCanvas2D(c2dCanvas);
 
@@ -340,14 +370,29 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
       if (ctx.pixel) {
         unsubWorker = ctx.pixel.onResult((res) => {
           if (res.labId !== 'ch8.hdrplus-merge' || res.op !== 'hdrplus.merge') return;
+          const resEpoch = seqToBurstEpoch.get(res.seq);
+          seqToBurstEpoch.delete(res.seq);
           const out = res.outputs[0];
-          if (out) {
-            const f32 = new Float32Array(out.buffer);
-            mergedCanvas = rgbFloatToCanvas(f32, out.w, out.h);
-            lastMs = res.ms;
-            dirty = true;
-            ctx?.requestFrame();
+          if (!out) return;
+          // Discard late results from a previous burst so left refCanvas & right mergedCanvas never mismatch!
+          if (resEpoch !== undefined && resEpoch !== burstEpoch) {
+            recycledOutBuffer = out.buffer;
+            return;
           }
+          const f32 = new Float32Array(out.buffer);
+          mergedCanvas = rgbFloatToCanvas(f32, out.w, out.h);
+          // Safe to recycle buffer immediately after putImageData copied pixels into mergedCanvas
+          recycledOutBuffer = out.buffer;
+          lastMs = res.ms;
+          const workerTiles = res.scalars?.tileCount;
+          if (typeof workerTiles === 'number' && Number.isFinite(workerTiles)) {
+            syncTileReadout(workerTiles);
+          }
+          if (ctx) {
+            ctx.root.dataset.hdrMergedEpoch = String(burstEpoch);
+          }
+          dirty = true;
+          ctx?.requestFrame();
         });
       }
 
@@ -365,7 +410,8 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
     needsFrame() {
       return dirty;
     },
-    onTheme(_theme: ThemeMode) {
+    onTheme(next: ThemeMode) {
+      theme = next;
       dirty = true;
       ctx?.requestFrame();
     },
@@ -385,8 +431,10 @@ export function createView(): LabView<HdrPlusParams, HdrPlusReadouts, I18nKey> {
       unsubscribe?.();
       unsubWorker?.();
       resizeObs?.disconnect();
-      if (lastAssetKey) ctx?.pixel?.dispose('ch8.hdrplus-merge');
-      registeredAssets.clear();
+      ctx?.pixel?.dispose('ch8.hdrplus-merge');
+      seqToBurstEpoch.clear();
+      currentBurstSig = '';
+      recycledOutBuffer = null;
       mergedCanvas = null;
       refCanvas = null;
       c2d = null;

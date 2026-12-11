@@ -38,6 +38,7 @@ export const m3En = {
   'lab.ch4.shutter.readout.slit': 'Effective Slit Width',
   'lab.ch4.shutter.readout.speed': 'Curtain Speed',
   'lab.ch4.shutter.readout.open': 'Full-Open Window',
+  'lab.ch4.shutter.state.slitOnly': 'Slit Only',
   'lab.ch4.shutter.readout.efcs': 'EFCS Bokeh Clip',
   'lab.ch4.shutter.preset.safe125': '1/125 s Safe Full-Open',
   'lab.ch4.shutter.preset.xsync250': '1/250 s X-Sync Limit',
@@ -161,4 +162,7 @@ export const m3En = {
   'fig.51.keyBase': '4T-APS logic wafer & Cu-Cu pads',
   'fig.51.keyOptics': 'DTI walls & Bayer filter deck',
   'fig.51.keyAxis': 'Microlenses & silicon light field',
+  'lab.ch4.rolling.state.bands': '{v} cyc',
+  'lab.ch6.blc.state.neutral': 'Neutral {v}×',
+  'lab.ch6.blc.state.magenta': '{v}× Magenta',
 } as const satisfies Record<keyof typeof m3Zh, string>;

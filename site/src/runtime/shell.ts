@@ -1,7 +1,14 @@
 import type { Locale, ThemeMode } from '@ptp/lab-contract';
 import { getGpuHub } from './gpu-hub';
-import { initLabRuntime, type LabRuntimeController } from './lab-runtime';
+import { initLabRuntime, parseDeepLinkHash, type LabRuntimeController } from './lab-runtime';
 import { installDebugApi, logEvent, markPtpReady } from './log';
+import {
+  normalizeMirrorRoute,
+  safeLocalGet,
+  safeLocalRemove,
+  safeLocalSet,
+  safeSessionSet,
+} from './storage';
 
 const THEME_KEY = 'ptp:theme';
 const CHAIN_KEY = 'ptp:chain:v1';
@@ -32,7 +39,9 @@ function updateThemeButton(btn: HTMLButtonElement | null, theme: ThemeMode): voi
 }
 
 function findNearestAnchorId(): string {
-  const candidates = document.querySelectorAll<HTMLElement>('section[id], h2[id], .ptp-lab[id], figure[id]');
+  const candidates = document.querySelectorAll<HTMLElement>(
+    'section[id], h2[id], .ptp-lab[id], figure[id], details[id], [id^="ref-"]',
+  );
   let bestId = '';
   let bestDist = Infinity;
   for (const el of candidates) {
@@ -46,14 +55,40 @@ function findNearestAnchorId(): string {
   return bestId;
 }
 
+function resolveMirrorHash(): string {
+  // P2-15: Prefer valid explicit current URL hash (including #ref-*, #deep-*, #lab-...?preset=...)
+  const rawHash = window.location.hash;
+  const parsed = parseDeepLinkHash(rawHash);
+  if (parsed) {
+    const exists = Boolean(
+      document.getElementById(parsed.anchorId)
+      || document.querySelector(`[data-lab-id="${parsed.anchorId}"]`)
+      || /^(ref|deep|lab|sec|fig)-/.test(parsed.anchorId),
+    );
+    if (exists) {
+      return parsed.presetId ? `${parsed.anchorId}?preset=${encodeURIComponent(parsed.presetId)}` : parsed.anchorId;
+    }
+  }
+  return findNearestAnchorId();
+}
+
 async function applyReferenceShotOverrides(forceReset = false): Promise<void> {
   const cards = document.querySelectorAll<HTMLElement>('[data-reference-shot]');
   if (cards.length === 0) return;
+  const raw = safeLocalGet(CHAIN_KEY);
+  if (!raw && !forceReset) return;
   try {
-    const raw = localStorage.getItem(CHAIN_KEY);
-    if (!raw && !forceReset) return;
     const { REFERENCE_SHOT, sanitizeReferenceShot } = await import('@ptp/physics');
-    const overrides = raw ? sanitizeReferenceShot(JSON.parse(raw)) : {};
+    let parsedRaw: unknown = {};
+    if (raw) {
+      try {
+        parsedRaw = JSON.parse(raw);
+      } catch {
+        logEvent({ level: 'warn', code: 'CHAIN_OVERRIDE_INVALID' });
+        parsedRaw = {};
+      }
+    }
+    const overrides = sanitizeReferenceShot(parsedRaw);
     const merged = { ...REFERENCE_SHOT, ...overrides };
     const hasOverrides = Object.keys(overrides).length > 0;
 
@@ -115,11 +150,7 @@ export function initShell(): void {
   });
   for (const resetBtn of document.querySelectorAll<HTMLButtonElement>('[data-ref-reset]')) {
     resetBtn.addEventListener('click', () => {
-      try {
-        localStorage.removeItem(CHAIN_KEY);
-      } catch {
-        // Ignore storage error
-      }
+      safeLocalRemove(CHAIN_KEY);
       void applyReferenceShotOverrides(true);
     });
   }
@@ -145,39 +176,40 @@ export function initShell(): void {
         document.documentElement.removeAttribute('data-theme-switching');
       });
 
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch {
+      if (!safeLocalSet(THEME_KEY, next)) {
         logEvent({ level: 'warn', code: 'THEME_PERSIST_FAILED' });
       }
     });
   });
 
-  // Bilingual mirror switch with sessionStorage lab state handoff
+  // Bilingual mirror switch with sessionStorage lab state handoff & explicit anchor preservation
   const langLink = document.querySelector<HTMLAnchorElement>('[data-locale-switch]');
   langLink?.addEventListener('click', (event) => {
-    if (!runtimeController) return;
-    const snap = runtimeController.captureHandoffSnapshot();
-    const json = JSON.stringify(snap);
-    if (json.length <= MAX_HANDOFF_BYTES) {
-      try {
-        sessionStorage.setItem(HANDOFF_KEY, json);
-      } catch {
-        // Ignore private browsing storage error
-      }
+    // Preserve native modifier clicks (Cmd/Ctrl/Shift/Alt/middle-click)
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
     }
-    const anchor = findNearestAnchorId();
+    if (!runtimeController) return;
+    const targetUrl = new URL(langLink.href, window.location.origin);
+    const snap = runtimeController.captureHandoffSnapshot(normalizeMirrorRoute(targetUrl.pathname));
+    const json = JSON.stringify(snap);
+    const byteLen = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(json).byteLength : json.length * 2;
+    if (byteLen <= MAX_HANDOFF_BYTES) {
+      safeSessionSet(HANDOFF_KEY, json);
+    }
+    const anchor = resolveMirrorHash();
     if (anchor) {
       event.preventDefault();
-      const targetUrl = new URL(langLink.href, window.location.origin);
       targetUrl.hash = anchor;
       window.location.assign(targetUrl.toString());
     }
   });
 
-  // Mark shell interactive for PERF-03 measurement
-  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
-    performance.mark('ptp:interactive');
-  }
-  markPtpReady();
+  // P2-18: Fire `ptp:interactive` ONLY after above-the-fold labs finish dynamic import & control binding
+  void runtimeController.initialReady.then(() => {
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('ptp:interactive');
+    }
+    markPtpReady();
+  });
 }

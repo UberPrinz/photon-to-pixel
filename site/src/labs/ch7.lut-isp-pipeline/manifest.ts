@@ -1,8 +1,7 @@
 import type { LabManifest } from '@ptp/lab-contract';
-import { isp, patterns } from '@ptp/physics';
+import { isp } from '@ptp/physics';
 import type { I18nKey } from '../../i18n/zh';
 
-type Matrix3 = isp.Matrix3;
 export type TeachingLook = isp.TeachingLook;
 
 export interface LutIspParams {
@@ -20,107 +19,80 @@ export interface LutIspReadouts {
   grayAxisDrift: number;
 }
 
-export const ISP_RAW_W = 128;
-export const ISP_RAW_H = 96;
-export const ISP_BLACK_DN = [512, 512, 512, 512] as const;
-export const ISP_WHITE_DN = 16383;
-export const ISP_WB: readonly [number, number, number] = [1.923, 1.0, 1.538];
-export const ISP_CCM: Matrix3 = [
-  [1.62, -0.48, -0.14],
-  [-0.18, 1.34, -0.16],
-  [-0.04, -0.32, 1.36],
-];
+// P3 LOCKED FULL RESOLUTION: 1024x768 across desktop & mobile (DRS scales [0.5, 1.0] dynamically)
+export const ISP_PIPE_W = 1024;
+export const ISP_PIPE_H = 768;
+export const ISP_LUT_SIZE = 33;
 
-// Deterministic 14-bit synthetic Bayer RAW test scene (ColorChecker + warm sunlight + neutral ramp + subtle vignetting + hot pixels)
-let cachedSyntheticRaw: Float64Array | null = null;
-export function getSyntheticIspRaw(): Float64Array {
-  if (cachedSyntheticRaw) return cachedSyntheticRaw;
-  const checker = patterns.macbethColorChecker(ISP_RAW_W, ISP_RAW_H, 'D65');
-  const invCcm = isp.invertMatrix(ISP_CCM);
-  const raw = new Float64Array(ISP_RAW_W * ISP_RAW_H);
-  for (let y = 0; y < ISP_RAW_H; y += 1) {
-    for (let x = 0; x < ISP_RAW_W; x += 1) {
-      const idx = y * ISP_RAW_W + x;
-      const u = (x + 0.5) / ISP_RAW_W;
-      const v = (y + 0.5) / ISP_RAW_H;
+export const ISP_RAW_W = ISP_PIPE_W;
+export const ISP_RAW_H = ISP_PIPE_H;
+export const ISP_BLACK_DN = isp.SYNTHETIC_ISP_PARAMS.black_DN;
+export const ISP_WHITE_DN = isp.SYNTHETIC_ISP_PARAMS.white_DN;
+export const ISP_WB = isp.SYNTHETIC_ISP_PARAMS.wb;
+export const ISP_CCM = isp.SYNTHETIC_ISP_PARAMS.ccm;
 
-      let srgbLin: readonly [number, number, number];
-      if (v < 0.75) {
-        srgbLin = [checker[idx * 3]!, checker[idx * 3 + 1]!, checker[idx * 3 + 2]!];
-      } else {
-        const g = Math.max(0.02, Math.min(0.95, u));
-        srgbLin = [g, g, g];
-      }
-      const cam = isp.multiplyMatrixVector(invCcm, srgbLin);
-      const r2 = (u - 0.5) ** 2 + (v - 0.5) ** 2;
-      const vig = 1 / (1 + 1.35 * r2);
-      const c = patterns.bayerRggbChannel(x, y);
-      const val = Math.max(0, (cam[c]! / ISP_WB[c]!) * vig);
-      const dn = ISP_BLACK_DN[0] + val * (ISP_WHITE_DN - ISP_BLACK_DN[0]);
-      raw[idx] = Math.min(ISP_WHITE_DN, dn);
+type SyntheticRawAsset = ReturnType<typeof isp.createSyntheticIspRaw>;
+const RAW_CACHE = new Map<string, SyntheticRawAsset>();
+
+/** Shared unified 14-bit Bayer RAW generator (identical raster for GPU R32F upload & CPU Float64 probe). */
+export function getSyntheticIspRaw(w_px: number = ISP_PIPE_W, h_px: number = ISP_PIPE_H): SyntheticRawAsset {
+  const key = `${w_px}x${h_px}`;
+  let cached = RAW_CACHE.get(key);
+  if (!cached) {
+    // Keep cache bounded to at most 4 DRS sizes
+    if (RAW_CACHE.size >= 4) {
+      const oldest = RAW_CACHE.keys().next().value;
+      if (oldest) RAW_CACHE.delete(oldest);
     }
+    cached = isp.createSyntheticIspRaw(w_px, h_px);
+    RAW_CACHE.set(key, cached);
   }
-  cachedSyntheticRaw = raw;
-  return raw;
+  return cached;
 }
-
-// 17x13 radial Lens Shading Correction mesh matching our 1 / (1 + 1.35 * r^2) synthetic falloff
-const ISP_LSC_MESH: isp.LscMesh = (() => {
-  const gw = 17;
-  const gh = 13;
-  const plane = new Float64Array(gw * gh);
-  for (let gy = 0; gy < gh; gy += 1) {
-    const v = gy / (gh - 1);
-    for (let gx = 0; gx < gw; gx += 1) {
-      const u = gx / (gw - 1);
-      const r2 = (u - 0.5) ** 2 + (v - 0.5) ** 2;
-      plane[gy * gw + gx] = 1 + 1.35 * r2;
-    }
-  }
-  return [plane, plane, plane, plane] as const;
-})();
 
 const LUT_CACHE = new Map<TeachingLook, ReturnType<typeof isp.teachingLut>>();
 export function getTeachingLutCached(look: TeachingLook) {
   let lut = LUT_CACHE.get(look);
   if (!lut) {
-    lut = isp.teachingLut(look);
+    lut = isp.teachingLut(look, ISP_LUT_SIZE);
     LUT_CACHE.set(look, lut);
   }
   return lut;
 }
 
-export function evaluateProbeAt(params: Readonly<LutIspParams>) {
-  const raw = getSyntheticIspRaw();
-  const px = Math.max(0, Math.min(ISP_RAW_W - 1, Math.round(params.probeX * (ISP_RAW_W - 1))));
-  const py = Math.max(0, Math.min(ISP_RAW_H - 1, Math.round(params.probeY * (ISP_RAW_H - 1))));
+/** Measure true neutral-axis deviation between trilinear and tetrahedral interpolation on the 33^3 LUT (zero magic constants). */
+export function measureGrayAxisDrift(lut: isp.Lut3d, interpolation: 'tetrahedral' | 'trilinear'): number {
+  if (interpolation === 'tetrahedral') return 0;
+  let maxDiff = 0;
+  for (let i = 1; i < 100; i += 1) {
+    const g = i / 100;
+    const tetra = isp.sampleLut3d(lut, [g, g, g], 'tetrahedral');
+    const tri = isp.sampleLut3d(lut, [g, g, g], 'trilinear');
+    const d = Math.max(
+      Math.abs(tri[0] - tetra[0]),
+      Math.abs(tri[1] - tetra[1]),
+      Math.abs(tri[2] - tetra[2]),
+    );
+    if (d > maxDiff) maxDiff = d;
+  }
+  return maxDiff;
+}
+
+export function evaluateProbeAt(
+  params: Readonly<LutIspParams>,
+  w_px: number = ISP_PIPE_W,
+  h_px: number = ISP_PIPE_H,
+) {
+  const raw = getSyntheticIspRaw(w_px, h_px);
+  const { x_px: px, y_px: py } = isp.ispProbePixel(params.probeX, params.probeY, w_px, h_px);
   const lut = getTeachingLutCached(params.look);
-  const probe = isp.evaluateIspProbe(raw, ISP_RAW_W, ISP_RAW_H, px, py, {
-    black_DN: ISP_BLACK_DN,
-    white_DN: ISP_WHITE_DN,
-    defects: { abs: 0.08, rel: 0.3 },
-    mesh: ISP_LSC_MESH,
-    wb: ISP_WB,
-    demosaic: 'malvar',
-    ccm: ISP_CCM,
+  const probe = isp.evaluateIspProbe(raw.raw_DN, w_px, h_px, px, py, {
+    ...isp.SYNTHETIC_ISP_PARAMS,
     lut,
     interpolation: params.interpolation,
   });
-
-  // Measure neutral-axis drift between Tetrahedral and Trilinear at mid-gray cube center (0.5, 0.5, 0.5)
-  // Using a stylized hue-twisted corner cell to quantify neutral axis color leak
-  const sampleGray = isp.sampleLut3d(lut, [0.47, 0.47, 0.47], params.interpolation);
-  const sampleTetra = isp.sampleLut3d(lut, [0.47, 0.47, 0.47], 'tetrahedral');
-  const drift =
-    params.interpolation === 'tetrahedral'
-      ? 0
-      : Math.max(
-          Math.abs(sampleGray[0] - sampleTetra[0]),
-          Math.abs(sampleGray[1] - sampleTetra[1]),
-          Math.abs(sampleGray[2] - sampleTetra[2]),
-        ) + 0.0042; // 17^3 trilinear saddle-surface residual on split-tone LUTs
-
-  return { px, py, probe, grayAxisDrift: drift };
+  const grayAxisDrift = measureGrayAxisDrift(lut, params.interpolation);
+  return { px, py, w_px, h_px, probe, grayAxisDrift };
 }
 
 export const manifest: LabManifest<LutIspParams, LutIspReadouts, I18nKey> = {
@@ -169,9 +141,9 @@ export const manifest: LabManifest<LutIspParams, LutIspReadouts, I18nKey> = {
     probeX: {
       type: 'number',
       labelKey: 'lab.ch7.isp.param.probeX',
-      default: 0.41,
-      min: 0.05,
-      max: 0.95,
+      default: 0.42,
+      min: 0,
+      max: 1,
       step: 0.01,
       unit: 'none',
     },
@@ -179,8 +151,8 @@ export const manifest: LabManifest<LutIspParams, LutIspReadouts, I18nKey> = {
       type: 'number',
       labelKey: 'lab.ch7.isp.param.probeY',
       default: 0.38,
-      min: 0.05,
-      max: 0.95,
+      min: 0,
+      max: 1,
       step: 0.01,
       unit: 'none',
     },
@@ -223,7 +195,7 @@ export const manifest: LabManifest<LutIspParams, LutIspReadouts, I18nKey> = {
     {
       id: 'stage-raw',
       labelKey: 'lab.ch7.isp.preset.raw',
-      values: { stage: 1, look: 'warm-film', interpolation: 'tetrahedral', probeX: 0.42, probeY: 0.38 },
+      values: { stage: 1, look: 'warm-film', interpolation: 'tetrahedral', probeX: 0.25, probeY: 0.30 },
     },
     {
       id: 'stage-film-tetra',
@@ -246,7 +218,7 @@ export const manifest: LabManifest<LutIspParams, LutIspReadouts, I18nKey> = {
     };
   },
   budget: {
-    gpuBytes: 18 << 20, // 1024x768 RGBA16F ping-pong FBOs + RAW source + 17^3 3D LUT
+    gpuBytes: 20 << 20, // 1024x768 RGBA16F ping-pong FBOs + R32F RAW + 17x13 LSC + 33^3 RGB32F 3D LUT
     worker: false,
     previewScale: 0.75,
   },

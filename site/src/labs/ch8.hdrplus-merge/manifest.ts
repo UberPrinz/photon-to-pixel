@@ -117,8 +117,8 @@ export const manifest: LabManifest<HdrPlusParams, HdrPlusReadouts, I18nKey> = {
     // Moving subject creates ~0.28 linear luminance difference vs static noise sigma
     const diffPower = params.motion ? 0.28 * 0.28 : params.sigma * params.sigma;
     const ghostReject_pct = display.wienerShrinkage(diffPower, params.sigma * params.sigma, params.wienerC);
-    // 256x192 with 16x16 half-overlapping tiles (step 8, from -8): 33 x 25 = 825 tiles
-    const tileCount = 33 * 25;
+    // Use @ptp/physics single source of truth for 16x16 half-overlapping tile grid (256x192 => 825, 192x144 => 475)
+    const tileCount = display.computeHdrTileGrid(256, 192, 16).tileCount;
     return { noiseDrop_x, drGain_EV, ghostReject_pct, tileCount };
   },
   budget: {

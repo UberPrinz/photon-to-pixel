@@ -1,6 +1,7 @@
 import type { LabContext, LabFrame, LabView, ThemeMode } from '@ptp/lab-contract';
 import { display } from '@ptp/physics';
 import { createHiDpiCanvas2D, type HiDpiCanvas2D } from '../../runtime/canvas2d';
+import type { ManagedLabStore } from '../../runtime/lab-store';
 import { getPlotPalette } from '../shared/plot-theme';
 import type { I18nKey } from '../../i18n/zh';
 import { BENCHMARK_BLOCK_8X8, BENCHMARK_DCT, type DctJpegParams, type DctJpegReadouts } from './manifest';
@@ -18,14 +19,12 @@ function buildJpegTestImage(): Uint8Array {
       let g = 42 + 150 * (1 - v);
       let b = 96 + 135 * (1 - v);
 
-      // Smooth sunlit orb (exposes 8x8 blocking in gradients)
       const d = Math.hypot(u - 0.30, v - 0.32);
       const sun = Math.exp(-d * d * 24) * 180;
       r += sun;
       g += sun * 0.82;
       b += sun * 0.45;
 
-      // Crisp dark building silhouette with sharp diagonal roof & bright windows (exposes Gibbs ringing / mosquito noise!)
       const roofY = 0.52 + 0.16 * Math.abs(u - 0.68);
       if (v > roofY && u > 0.42 && u < 0.94) {
         r = 32;
@@ -37,7 +36,6 @@ function buildJpegTestImage(): Uint8Array {
           b = 128;
         }
       }
-      // Crisp high-contrast vertical/horizontal text-like bars top-right (classic ringing torture test)
       if (u > 0.56 && u < 0.92 && v > 0.12 && v < 0.34) {
         r = 242;
         g = 240;
@@ -65,18 +63,86 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
   let reconCanvas: HTMLCanvasElement | null = null;
   let workerStats: { psnr_dB: number; zeros: number; blocks: number; blocking_DN: number } | null = null;
   const sourceRgb = buildJpegTestImage();
-  // User-toggled 64 DCT basis mask overrides (null = follow keepCoeffs Zig-Zag slider)
+  // User-toggled 64 DCT basis mask overrides synced into ManagedLabStore extraState so reset/preset always clears it
   let manualMask: Uint8Array | null = null;
+  let focusRow = 0;
+  let focusCol = 0;
+  let canvasFocused = false;
+  let liveRegion: HTMLElement | null = null;
+  let theme: ThemeMode = 'dark';
   let basisGridRect = { x: 0, y: 0, size: 0 };
   let seq = 0;
   let dirty = true;
   let unsubscribe: (() => void) | null = null;
+  let unsubReset: (() => void) | null = null;
   let unsubWorker: (() => void) | null = null;
   let resizeObs: ResizeObserver | null = null;
-  let clickCleanup: (() => void) | null = null;
+  let inputCleanup: (() => void) | null = null;
 
   // Precompute all 64 8x8 DCT basis patterns for instant crisp rendering
   const basisPatterns = Array.from({ length: 64 }, (_, k) => display.jpegBasis(k >> 3, k & 7));
+
+  const getManagedStore = () =>
+    ctx?.store as ManagedLabStore<DctJpegParams, DctJpegReadouts> | undefined;
+
+  const persistMaskToStore = (mask: Uint8Array | null) => {
+    manualMask = mask;
+    const ms = getManagedStore();
+    if (ms && typeof ms.setExtra === 'function') {
+      ms.setExtra('manualMask', mask ? Array.from(mask) : undefined);
+    }
+    if (ctx) {
+      ctx.root.dataset.dctManualActive = mask ? 'true' : 'false';
+      ctx.root.dataset.dctMaskBits = mask ? Array.from(mask).join('') : '';
+    }
+  };
+
+  const restoreMaskFromStore = () => {
+    const ms = getManagedStore();
+    if (!ms || typeof ms.getExtra !== 'function') return;
+    const saved = ms.getExtra('manualMask');
+    if (Array.isArray(saved) && saved.length === 64) {
+      const arr = new Uint8Array(64);
+      for (let i = 0; i < 64; i += 1) arr[i] = saved[i] ? 1 : 0;
+      manualMask = arr;
+      if (ctx) {
+        ctx.root.dataset.dctManualActive = 'true';
+        ctx.root.dataset.dctMaskBits = Array.from(arr).join('');
+      }
+    } else {
+      manualMask = null;
+      if (ctx) {
+        ctx.root.dataset.dctManualActive = 'false';
+        ctx.root.dataset.dctMaskBits = '';
+      }
+    }
+  };
+
+  const announceCell = (row: number, col: number, toggled: boolean) => {
+    if (!ctx) return;
+    const idx = row * 8 + col;
+    const mask = getActiveMask(ctx.store.get().keepCoeffs);
+    const on = mask[idx] === 1;
+    ctx.root.dataset.dctFocusCell = `${row},${col}`;
+    if (liveRegion) {
+      liveRegion.textContent = ctx.locale === 'en'
+        ? `DCT basis (${row}, ${col}) ${toggled ? (on ? 'enabled' : 'disabled') : (on ? 'active' : 'inactive')}`
+        : `DCT 基函数 (${row}, ${col}) ${toggled ? (on ? '已点亮' : '已关闭') : (on ? '已启用' : '未启用')}`;
+    }
+  };
+
+  const toggleBasisAt = (row: number, col: number) => {
+    if (!ctx) return;
+    focusRow = Math.max(0, Math.min(7, row));
+    focusCol = Math.max(0, Math.min(7, col));
+    const idx = focusRow * 8 + focusCol;
+    const cur = getActiveMask(ctx.store.get().keepCoeffs).slice();
+    cur[idx] = cur[idx] ? 0 : 1;
+    persistMaskToStore(cur);
+    announceCell(focusRow, focusCol, true);
+    dirty = true;
+    ctx.requestFrame();
+  };
 
   const dispatchWorker = () => {
     if (!ctx?.pixel) return;
@@ -106,8 +172,9 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
 
   const draw = () => {
     if (!ctx || !c2d) return;
+    theme = ctx.theme;
     const p = ctx.store.get();
-    const pal = getPlotPalette(ctx.theme);
+    const pal = getPlotPalette(theme);
     const g = c2d.ctx;
     const W = c2d.width;
     const H = c2d.height;
@@ -144,7 +211,7 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
     if (p.showGrid) {
       g.strokeStyle = 'rgba(245, 166, 35, 0.28)';
       g.lineWidth = 0.75;
-      const step = imgSide / 32; // 256 / 8 = 32 blocks across
+      const step = imgSide / 32;
       for (let i = 1; i < 32; i += 1) {
         const pos = i * step;
         g.beginPath();
@@ -159,7 +226,7 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
     g.lineWidth = 1;
     g.strokeRect(imgX, imgY, imgSide, imgSide);
 
-    // Right: Interactive 8x8 DCT 64-Basis Tile Selector + Reconstructed 8x8 Block Comparison
+    // Right: Interactive 8x8 DCT 64-Basis Tile Selector (Pointer + Full Keyboard Grid!) + Reconstructed 8x8 Block
     const rx0 = isNarrow ? 12 : imgX + imgSide + 20;
     const ry0 = isNarrow ? imgY + imgSide + 26 : 28;
     const rw = isNarrow ? W - 24 : W - rx0 - 14;
@@ -169,7 +236,7 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
       g.fillStyle = pal.text;
       g.font = '600 11px ui-monospace, SFMono-Regular, monospace';
       g.fillText(
-        isEn ? 'CLICK 64 DCT BASIS TILES TO RECONSTRUCT 8×8 BLOCK' : '点击点亮 64 个 DCT 余弦基积木 · 实时拼出 8×8 块',
+        isEn ? '64 DCT BASIS (CLICK OR ARROWS + SPACE)' : '64 个 DCT 余弦基（点击或方向键+空格点亮）',
         rx0,
         ry0 - 9,
       );
@@ -184,7 +251,6 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
       const quant = display.quantizeDct(BENCHMARK_DCT, table);
       const activeMask = getActiveMask(p.keepCoeffs);
 
-      // Draw all 64 2D DCT cosine basis mini-tiles
       for (let u = 0; u < 8; u += 1) {
         for (let v = 0; v < 8; v += 1) {
           const idx = u * 8 + v;
@@ -207,20 +273,30 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
           g.strokeStyle = on ? pal.amber : pal.grid;
           g.lineWidth = on ? 1.2 : 0.6;
           g.strokeRect(tx + 0.5, ty + 0.5, tileSize - 1, tileSize - 1);
+
+          // High-contrast keyboard focus ring (>= 3:1) on active cell
+          if (canvasFocused && u === focusRow && v === focusCol) {
+            g.strokeStyle = pal.cyan;
+            g.lineWidth = 2.4;
+            g.strokeRect(tx + 1.5, ty + 1.5, tileSize - 3, tileSize - 3);
+          }
         }
       }
 
-      // Live IDCT reconstruction of the 8x8 benchmark block using ONLY the active lit DCT basis tiles!
       const filtered = new Float64Array(64);
       let activeCount = 0;
+      let manualSelectedCount = 0;
       for (let i = 0; i < 64; i += 1) {
+        if (activeMask[i] === 1) manualSelectedCount += 1;
         if (activeMask[i] === 1 && quant[i] !== 0) {
           filtered[i] = quant[i]! * table[i]!;
           activeCount += 1;
         }
       }
-      const recon8 = display.jpegIdct(filtered);
+      ctx.root.dataset.dctActiveCount = String(activeCount);
+      ctx.root.dataset.dctSelectedCount = String(manualSelectedCount);
 
+      const recon8 = display.jpegIdct(filtered);
       const bx0 = rx0 + actualGrid + 14;
       const bSize = Math.min(rw - actualGrid - 18, Math.floor((rh - 34) / 2));
       if (bSize >= 44) {
@@ -247,11 +323,29 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
   return {
     mount(labCtx) {
       ctx = labCtx;
+      theme = labCtx.theme;
+      restoreMaskFromStore();
+
       const c2dCanvas = ctx.root.querySelector<HTMLCanvasElement>('[data-lab-c2d]');
       if (c2dCanvas) {
         c2d = createHiDpiCanvas2D(c2dCanvas);
         c2dCanvas.style.cursor = 'pointer';
-        const onClick = (ev: PointerEvent) => {
+        // Keyboard-accessible 8x8 basis selector (ARIA grid semantics + Arrow/Home/End/Space/Enter)
+        c2dCanvas.tabIndex = 0;
+        c2dCanvas.setAttribute('role', 'grid');
+        c2dCanvas.setAttribute(
+          'aria-label',
+          ctx.locale === 'en'
+            ? '64 DCT 8x8 basis functions grid; use Arrow keys to move and Space or Enter to toggle a basis tile'
+            : '64 个 8×8 DCT 余弦基网格；使用方向键移动，按空格或回车切换基函数开关',
+        );
+
+        liveRegion = document.createElement('span');
+        liveRegion.className = 'sr-only';
+        liveRegion.setAttribute('aria-live', 'polite');
+        c2dCanvas.parentElement?.appendChild(liveRegion);
+
+        const onPointerDown = (ev: PointerEvent) => {
           const rect = c2dCanvas.getBoundingClientRect();
           const x = ev.clientX - rect.left;
           const y = ev.clientY - rect.top;
@@ -259,16 +353,69 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
           if (gr.size > 0 && x >= gr.x && x < gr.x + gr.size && y >= gr.y && y < gr.y + gr.size) {
             const col = Math.floor(((x - gr.x) / gr.size) * 8);
             const row = Math.floor(((y - gr.y) / gr.size) * 8);
-            const idx = row * 8 + col;
-            const cur = getActiveMask(ctx!.store.get().keepCoeffs).slice();
-            cur[idx] = cur[idx] ? 0 : 1;
-            manualMask = cur;
+            toggleBasisAt(row, col);
+          }
+        };
+
+        const onFocus = () => {
+          canvasFocused = true;
+          announceCell(focusRow, focusCol, false);
+          dirty = true;
+          ctx?.requestFrame();
+        };
+
+        const onBlur = () => {
+          canvasFocused = false;
+          dirty = true;
+          ctx?.requestFrame();
+        };
+
+        const onKeyDown = (ev: KeyboardEvent) => {
+          let handled = true;
+          if (ev.key === 'ArrowRight') {
+            focusCol = (focusCol + 1) % 8;
+            announceCell(focusRow, focusCol, false);
+          } else if (ev.key === 'ArrowLeft') {
+            focusCol = (focusCol + 7) % 8;
+            announceCell(focusRow, focusCol, false);
+          } else if (ev.key === 'ArrowDown') {
+            focusRow = (focusRow + 1) % 8;
+            announceCell(focusRow, focusCol, false);
+          } else if (ev.key === 'ArrowUp') {
+            focusRow = (focusRow + 7) % 8;
+            announceCell(focusRow, focusCol, false);
+          } else if (ev.key === 'Home') {
+            focusRow = 0;
+            focusCol = 0;
+            announceCell(focusRow, focusCol, false);
+          } else if (ev.key === 'End') {
+            focusRow = 7;
+            focusCol = 7;
+            announceCell(focusRow, focusCol, false);
+          } else if (ev.key === ' ' || ev.key === 'Enter') {
+            toggleBasisAt(focusRow, focusCol);
+          } else {
+            handled = false;
+          }
+          if (handled) {
+            ev.preventDefault();
             dirty = true;
             ctx?.requestFrame();
           }
         };
-        c2dCanvas.addEventListener('pointerdown', onClick);
-        clickCleanup = () => c2dCanvas.removeEventListener('pointerdown', onClick);
+
+        c2dCanvas.addEventListener('pointerdown', onPointerDown);
+        c2dCanvas.addEventListener('focus', onFocus);
+        c2dCanvas.addEventListener('blur', onBlur);
+        c2dCanvas.addEventListener('keydown', onKeyDown);
+        inputCleanup = () => {
+          c2dCanvas.removeEventListener('pointerdown', onPointerDown);
+          c2dCanvas.removeEventListener('focus', onFocus);
+          c2dCanvas.removeEventListener('blur', onBlur);
+          c2dCanvas.removeEventListener('keydown', onKeyDown);
+          liveRegion?.remove();
+          liveRegion = null;
+        };
       }
 
       if (c2dCanvas && c2d && typeof ResizeObserver !== 'undefined') {
@@ -323,8 +470,17 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
         });
       }
 
+      const ms = getManagedStore();
+      if (ms && typeof ms.onResetOrPreset === 'function') {
+        unsubReset = ms.onResetOrPreset(() => {
+          persistMaskToStore(null);
+          dirty = true;
+          ctx?.requestFrame();
+        });
+      }
+
       unsubscribe = ctx.store.subscribe((_p, _r, changed) => {
-        if (changed.includes('keepCoeffs')) manualMask = null;
+        if (changed.includes('keepCoeffs')) persistMaskToStore(null);
         if (changed.includes('quality') || changed.includes('sampling')) {
           dispatchWorker();
         }
@@ -340,7 +496,8 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
     needsFrame() {
       return dirty;
     },
-    onTheme(_theme: ThemeMode) {
+    onTheme(next: ThemeMode) {
+      theme = next;
       dirty = true;
       ctx?.requestFrame();
     },
@@ -357,7 +514,8 @@ export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
       ctx?.requestFrame();
     },
     dispose() {
-      clickCleanup?.();
+      inputCleanup?.();
+      unsubReset?.();
       unsubscribe?.();
       unsubWorker?.();
       resizeObs?.disconnect();

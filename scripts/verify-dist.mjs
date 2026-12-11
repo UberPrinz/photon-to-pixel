@@ -7,10 +7,11 @@ const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, 'dist');
 
 // Hard budgets from spec §1.1 & AGENTS.md §2.5
-const MAX_SHELL_JS_GZIP = 45 * 1024;        // 45 KB
-const MAX_SINGLE_CHUNK_GZIP = 80 * 1024;    // 80 KB
-const MAX_FIRST_PAINT_JS_GZIP = 250 * 1024; // 250 KB
-const MAX_FONT_BYTES = 120 * 1024;          // 120 KB
+const MAX_SHELL_JS_GZIP = 45 * 1024;          // 45 KB
+const MAX_CHAPTER_ENTRY_JS_GZIP = 60 * 1024;  // 60 KB
+const MAX_SINGLE_CHUNK_GZIP = 80 * 1024;      // 80 KB
+const MAX_FIRST_PAINT_JS_GZIP = 250 * 1024;   // 250 KB
+const MAX_FONT_BYTES = 120 * 1024;            // 120 KB
 
 const EXPECTED_FORMAL_PAGES = [
   'index.html',
@@ -137,6 +138,7 @@ for (const expected of EXPECTED_FORMAL_PAGES) {
 }
 
 let maxShellGz = 0;
+let maxChapterEntryGz = 0;
 for (const htmlRel of htmlFiles) {
   const html = readFileSync(path.join(DIST_DIR, htmlRel), 'utf8');
   let pageShellGz = 0;
@@ -145,12 +147,25 @@ for (const htmlRel of htmlFiles) {
     const match = jsChunks.find((c) => c.rel === clean || src.endsWith(c.rel));
     if (match) pageShellGz += match.gz;
   }
+  // Include any static <link rel="modulepreload"> chunks loaded before first paint
+  let preFirstPaintGz = pageShellGz;
+  for (const [, href] of html.matchAll(/<link[^>]+rel="modulepreload"[^>]+href="([^"]+)"/g)) {
+    const clean = href.replace(/^\//, '');
+    const match = jsChunks.find((c) => c.rel === clean || href.endsWith(c.rel));
+    if (match) preFirstPaintGz += match.gz;
+  }
   if (pageShellGz > maxShellGz) maxShellGz = pageShellGz;
+  if (/ch0[1-9]-/.test(htmlRel) && preFirstPaintGz > maxChapterEntryGz) {
+    maxChapterEntryGz = preFirstPaintGz;
+  }
   if (pageShellGz > MAX_SHELL_JS_GZIP) {
     errors.push(`${htmlRel}: entry shell JS ${(pageShellGz / 1024).toFixed(1)} KB > 45 KB gzip budget`);
   }
-  if (pageShellGz > MAX_FIRST_PAINT_JS_GZIP) {
-    errors.push(`${htmlRel}: first-paint JS ${(pageShellGz / 1024).toFixed(1)} KB > 250 KB gzip budget`);
+  if (/ch0[1-9]-/.test(htmlRel) && preFirstPaintGz > MAX_CHAPTER_ENTRY_JS_GZIP) {
+    errors.push(`${htmlRel}: chapter pre-first-paint JS ${(preFirstPaintGz / 1024).toFixed(1)} KB > 60 KB gzip budget`);
+  }
+  if (preFirstPaintGz > MAX_FIRST_PAINT_JS_GZIP) {
+    errors.push(`${htmlRel}: first-paint JS ${(preFirstPaintGz / 1024).toFixed(1)} KB > 250 KB gzip budget`);
   }
 }
 
@@ -186,6 +201,7 @@ const largestChunk = jsChunks.slice().sort((a, b) => b.gz - a.gz)[0];
 console.log(`[check:budget] HTML pages: ${htmlFiles.length} (22 formal pages + 404.html)`);
 console.log(`[check:budget] Internal links verified: ${rootLinks} (base=/) + ${subpathLinks} (base=/photon-to-pixel/)`);
 console.log(`[check:budget] Max entry shell JS: ${(maxShellGz / 1024).toFixed(1)} KB gzip (<= 45.0 KB)`);
+console.log(`[check:budget] Max chapter pre-first-paint JS: ${(maxChapterEntryGz / 1024).toFixed(1)} KB gzip (<= 60.0 KB)`);
 console.log(`[check:budget] Largest JS chunk: ${largestChunk?.rel} ${(largestChunk ? largestChunk.gz / 1024 : 0).toFixed(1)} KB gzip (<= 80.0 KB)`);
 console.log(`[check:budget] Total JS chunks: ${jsChunks.length} (${(totalJsGz / 1024).toFixed(1)} KB gzip across all lazy chunks)`);
 console.log(`[check:budget] Heading woff2 subsets (${fontFiles.length}):`);

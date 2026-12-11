@@ -15,7 +15,10 @@ void main() {
 }
 `;
 
-// Uses @ptp/shader-kernels ptp_airy_intensity & ptp_wavelength_to_xyz_wyman directly!
+// Uses @ptp/shader-kernels precomputed ptp_airy_lut & ptp_wavelength_to_xyz_wyman!
+const AIRY_LUT_SIZE = 256;
+const AIRY_MAX_RADIUS_X = 32.0;
+
 const FRAGMENT_SHADER = `
 in vec2 vUv;
 out vec4 fragColor;
@@ -25,6 +28,7 @@ uniform float uWavelength;
 uniform float uFNumber;
 uniform float uPitchUm;
 uniform float uPair;
+uniform highp sampler2D uAiryLut;
 
 vec3 spectralLinearRgb(float nm) {
   vec3 xyz = ptp_wavelength_to_xyz_wyman(nm);
@@ -40,7 +44,7 @@ vec3 spectralLinearRgb(float nm) {
 
 float airyAt(vec2 p_um, float lambda_nm, float N) {
   float phase = 3.141592653589793 * length(p_um) * 1000.0 / max(lambda_nm * N, 1.0);
-  return ptp_airy_intensity(phase);
+  return ptp_airy_lut(uAiryLut, phase, 32.0);
 }
 
 void main() {
@@ -84,6 +88,7 @@ void main() {
 export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
   let ctx: LabContext<AiryMtfParams, AiryMtfReadouts, I18nKey> | null = null;
   let program: WebGLProgram | null = null;
+  let airyLutTex: WebGLTexture | null = null;
   let locs: Record<string, WebGLUniformLocation | null> = {};
   let c2d: HiDpiCanvas2D | null = null;
   let theme: ThemeMode = 'dark';
@@ -91,13 +96,31 @@ export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
   let unsubscribe: (() => void) | null = null;
   let resizeObs: ResizeObserver | null = null;
 
+  const airyLutData = optics.buildAiryLut1D(AIRY_LUT_SIZE, AIRY_MAX_RADIUS_X);
+
   const compile = () => {
     if (!ctx?.surface) return;
     const hub = getGpuHub();
-    program = hub.program('ch2.airy-kernel.v2', {
+    program = hub.program('ch2.airy-kernel.v3', {
       vs: VERTEX_SHADER,
       fs: FRAGMENT_SHADER,
       libs: ['ink', 'optics'],
+    });
+    airyLutTex = hub.texture('ch2.airy-mtf', {
+      key: 'airy-lut-1d',
+      width: AIRY_LUT_SIZE,
+      height: 1,
+      format: 'r16f',
+      recipe: (gl, tex) => {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, AIRY_LUT_SIZE, 1, 0, gl.RED, gl.FLOAT, airyLutData);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      },
     });
     const gl = ctx.surface.gl;
     locs = {
@@ -106,6 +129,7 @@ export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
       uFNumber: gl.getUniformLocation(program, 'uFNumber'),
       uPitchUm: gl.getUniformLocation(program, 'uPitchUm'),
       uPair: gl.getUniformLocation(program, 'uPair'),
+      uAiryLut: gl.getUniformLocation(program, 'uAiryLut'),
     };
   };
 
@@ -257,9 +281,12 @@ export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
     render(_frame: LabFrame) {
       if (!ctx) return;
       const p = ctx.store.get();
-      if (ctx.surface && program && ctx.surface.begin()) {
+      if (ctx.surface && program && airyLutTex && ctx.surface.begin()) {
         const gl = ctx.surface.gl;
         gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, airyLutTex);
+        if (locs.uAiryLut) gl.uniform1i(locs.uAiryLut, 0);
         if (locs.uRes) gl.uniform2f(locs.uRes, ctx.surface.width, ctx.surface.height);
         if (locs.uWavelength) gl.uniform1f(locs.uWavelength, p.wavelength_nm);
         if (locs.uFNumber) gl.uniform1f(locs.uFNumber, p.fNumber);
@@ -284,6 +311,7 @@ export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
     },
     onGpuLost() {
       program = null;
+      airyLutTex = null;
     },
     async onGpuRestored() {
       compile();
@@ -301,6 +329,7 @@ export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
       unsubscribe?.();
       resizeObs?.disconnect();
       program = null;
+      airyLutTex = null;
       c2d = null;
       ctx = null;
     },

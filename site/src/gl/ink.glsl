@@ -70,15 +70,22 @@ vec4 ptp_present(vec3 radianceLinear, float alphaCoverage) {
   vec3 hueSrgb = ptp_linearToSrgb(normHue);
   // Rich ink tint derived from physical chromaticity (no naive 1 - rgb inversion)
   vec3 richInk = mix(vec3(0.14, 0.13, 0.12), hueSrgb * 0.78, 0.88);
-  // Saturated body transitions to a warm tinted rim and luminous pale core at high energy
+  // Saturated body transitions to a warm tinted rim and luminous pale core at high energy.
+  // Separate highlight color change (`seen`) from ink coverage (`monoCover`) so alpha is
+  // strictly monotonic with energy across all single-channel and mixed hues.
   float bodyWeight = smoothstep(0.02, 0.58, m);
   float coreLift = smoothstep(0.68, 0.98, m);
   vec3 bodySeen = mix(paper, richInk, bodyWeight * 0.92);
   vec3 coreTint = mix(hueSrgb, paper, 0.45);
   vec3 seen = mix(bodySeen, coreTint, coreLift * 0.36);
 
-  float coverFloor = max(alphaCoverage, uThemeParams.y * smoothstep(0.45, 0.95, m));
-  vec4 ink = inkFor(seen, coverFloor) * onset;
+  vec3 bodyAbsorbed = max(vec3(0.0), paper - clamp(bodySeen, vec3(0.0), paper));
+  vec3 bodyReqVec = bodyAbsorbed / max(paper, vec3(0.01));
+  float bodyReq = max(bodyReqVec.r, max(bodyReqVec.g, bodyReqVec.b));
+  float hiCover = max(bodyReq, max(uThemeParams.y, 0.94));
+  float monoCover = max(alphaCoverage, mix(bodyReq, hiCover, coreLift));
+
+  vec4 ink = inkFor(seen, monoCover) * onset;
   ink.rgb = min(ink.rgb, vec3(ink.a));
   return ptp_ditherPremul(ink, 0.0);
 }

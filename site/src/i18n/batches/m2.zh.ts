@@ -213,4 +213,6 @@ export const m2Zh = {
   'fig.33.keyBase': '镁合金底座与定子磁轭',
   'fig.33.keyOptics': '陶瓷滚珠与悬空载台',
   'fig.33.keyAxis': '36×24 mm 全画幅 CMOS 芯片',
+  'lab.ch3.pdaf.state.oneShot': '单次合焦',
+  'lab.ch3.pdaf.state.steps': '{v} 步',
 } as const;
