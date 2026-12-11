@@ -1,0 +1,370 @@
+import type { LabContext, LabFrame, LabView, ThemeMode } from '@ptp/lab-contract';
+import { display } from '@ptp/physics';
+import { createHiDpiCanvas2D, type HiDpiCanvas2D } from '../../runtime/canvas2d';
+import { getPlotPalette } from '../shared/plot-theme';
+import type { I18nKey } from '../../i18n/zh';
+import { BENCHMARK_BLOCK_8X8, BENCHMARK_DCT, type DctJpegParams, type DctJpegReadouts } from './manifest';
+
+const IMG_SIZE = 256;
+
+// Synthesize rich 256x256 RGB test image (smooth gradient sky + crisp architectural lines + serif letterforms -> reveals both blocking & ringing!)
+function buildJpegTestImage(): Uint8Array {
+  const rgb = new Uint8Array(IMG_SIZE * IMG_SIZE * 3);
+  for (let y = 0; y < IMG_SIZE; y += 1) {
+    for (let x = 0; x < IMG_SIZE; x += 1) {
+      const u = x / IMG_SIZE;
+      const v = y / IMG_SIZE;
+      let r = 24 + 175 * (1 - v);
+      let g = 42 + 150 * (1 - v);
+      let b = 96 + 135 * (1 - v);
+
+      // Smooth sunlit orb (exposes 8x8 blocking in gradients)
+      const d = Math.hypot(u - 0.30, v - 0.32);
+      const sun = Math.exp(-d * d * 24) * 180;
+      r += sun;
+      g += sun * 0.82;
+      b += sun * 0.45;
+
+      // Crisp dark building silhouette with sharp diagonal roof & bright windows (exposes Gibbs ringing / mosquito noise!)
+      const roofY = 0.52 + 0.16 * Math.abs(u - 0.68);
+      if (v > roofY && u > 0.42 && u < 0.94) {
+        r = 32;
+        g = 36;
+        b = 46;
+        if ((x % 18 > 4 && x % 18 < 13) && (y % 22 > 5 && y % 22 < 15) && v > roofY + 0.08) {
+          r = 245;
+          g = 212;
+          b = 128;
+        }
+      }
+      // Crisp high-contrast vertical/horizontal text-like bars top-right (classic ringing torture test)
+      if (u > 0.56 && u < 0.92 && v > 0.12 && v < 0.34) {
+        r = 242;
+        g = 240;
+        b = 232;
+        const stripe = ((x - 144) % 10 < 3 && y > 40 && y < 74) || (y >= 54 && y <= 57 && x > 148 && x < 230);
+        if (stripe) {
+          r = 18;
+          g = 22;
+          b = 28;
+        }
+      }
+
+      const idx = (y * IMG_SIZE + x) * 3;
+      rgb[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      rgb[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      rgb[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+    }
+  }
+  return rgb;
+}
+
+export function createView(): LabView<DctJpegParams, DctJpegReadouts, I18nKey> {
+  let ctx: LabContext<DctJpegParams, DctJpegReadouts, I18nKey> | null = null;
+  let c2d: HiDpiCanvas2D | null = null;
+  let reconCanvas: HTMLCanvasElement | null = null;
+  let workerStats: { psnr_dB: number; zeros: number; blocks: number; blocking_DN: number } | null = null;
+  const sourceRgb = buildJpegTestImage();
+  // User-toggled 64 DCT basis mask overrides (null = follow keepCoeffs Zig-Zag slider)
+  let manualMask: Uint8Array | null = null;
+  let basisGridRect = { x: 0, y: 0, size: 0 };
+  let seq = 0;
+  let dirty = true;
+  let unsubscribe: (() => void) | null = null;
+  let unsubWorker: (() => void) | null = null;
+  let resizeObs: ResizeObserver | null = null;
+  let clickCleanup: (() => void) | null = null;
+
+  // Precompute all 64 8x8 DCT basis patterns for instant crisp rendering
+  const basisPatterns = Array.from({ length: 64 }, (_, k) => display.jpegBasis(k >> 3, k & 7));
+
+  const dispatchWorker = () => {
+    if (!ctx?.pixel) return;
+    const p = ctx.store.get();
+    seq += 1;
+    ctx.pixel.submit({
+      labId: 'ch9.dct-jpeg',
+      op: 'jpeg.image',
+      seq,
+      scale: 'full',
+      assetKey: 'jpeg:256',
+      params: {
+        quality: Math.max(1, Math.min(100, Math.round(p.quality))),
+        sampling: p.sampling,
+      },
+    });
+  };
+
+  const getActiveMask = (keepCoeffs: number): Uint8Array => {
+    if (manualMask) return manualMask;
+    const mask = new Uint8Array(64);
+    for (let z = 0; z < Math.min(64, Math.max(1, Math.round(keepCoeffs))); z += 1) {
+      mask[display.JPEG_ZIGZAG[z]!] = 1;
+    }
+    return mask;
+  };
+
+  const draw = () => {
+    if (!ctx || !c2d) return;
+    const p = ctx.store.get();
+    const pal = getPlotPalette(ctx.theme);
+    const g = c2d.ctx;
+    const W = c2d.width;
+    const H = c2d.height;
+    const isEn = ctx.locale === 'en';
+
+    c2d.clear();
+    g.fillStyle = pal.bg;
+    g.fillRect(0, 0, W, H);
+
+    const isNarrow = W < 620;
+    const leftW = isNarrow ? W - 24 : Math.floor(W * 0.48);
+    const imgSide = Math.min(leftW, isNarrow ? Math.floor(H * 0.44) : H - 48);
+    const imgX = 12;
+    const imgY = 28;
+
+    // Left: Full 256x256 Worker-Reconstructed JPEG Image (Annex K)
+    g.fillStyle = pal.text;
+    g.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+    const psnrTxt = workerStats ? ` · PSNR ${workerStats.psnr_dB.toFixed(1)} dB` : '';
+    g.fillText(
+      isEn
+        ? `256² JPEG ANNEX K (Q=${Math.round(p.quality)}, ${p.sampling})${psnrTxt}`
+        : `256² 整图 JPEG Annex K (Q=${Math.round(p.quality)}, ${p.sampling})${psnrTxt}`,
+      imgX,
+      19,
+    );
+
+    if (reconCanvas) {
+      g.drawImage(reconCanvas, imgX, imgY, imgSide, imgSide);
+    } else {
+      g.fillStyle = pal.panel;
+      g.fillRect(imgX, imgY, imgSide, imgSide);
+    }
+    if (p.showGrid) {
+      g.strokeStyle = 'rgba(245, 166, 35, 0.28)';
+      g.lineWidth = 0.75;
+      const step = imgSide / 32; // 256 / 8 = 32 blocks across
+      for (let i = 1; i < 32; i += 1) {
+        const pos = i * step;
+        g.beginPath();
+        g.moveTo(imgX + pos, imgY);
+        g.lineTo(imgX + pos, imgY + imgSide);
+        g.moveTo(imgX, imgY + pos);
+        g.lineTo(imgX + imgSide, imgY + pos);
+        g.stroke();
+      }
+    }
+    g.strokeStyle = pal.axis;
+    g.lineWidth = 1;
+    g.strokeRect(imgX, imgY, imgSide, imgSide);
+
+    // Right: Interactive 8x8 DCT 64-Basis Tile Selector + Reconstructed 8x8 Block Comparison
+    const rx0 = isNarrow ? 12 : imgX + imgSide + 20;
+    const ry0 = isNarrow ? imgY + imgSide + 26 : 28;
+    const rw = isNarrow ? W - 24 : W - rx0 - 14;
+    const rh = isNarrow ? H - ry0 - 12 : H - 44;
+
+    if (rw > 140 && rh > 100) {
+      g.fillStyle = pal.text;
+      g.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+      g.fillText(
+        isEn ? 'CLICK 64 DCT BASIS TILES TO RECONSTRUCT 8×8 BLOCK' : '点击点亮 64 个 DCT 余弦基积木 · 实时拼出 8×8 块',
+        rx0,
+        ry0 - 9,
+      );
+
+      const gridSize = Math.min(Math.floor(rw * 0.62), rh - 18);
+      const tileSize = Math.floor(gridSize / 8);
+      const actualGrid = tileSize * 8;
+      basisGridRect = { x: rx0, y: ry0, size: actualGrid };
+
+      const q = Math.max(1, Math.min(100, Math.round(p.quality)));
+      const table = display.jpegQuantizationTable(q, false);
+      const quant = display.quantizeDct(BENCHMARK_DCT, table);
+      const activeMask = getActiveMask(p.keepCoeffs);
+
+      // Draw all 64 2D DCT cosine basis mini-tiles
+      for (let u = 0; u < 8; u += 1) {
+        for (let v = 0; v < 8; v += 1) {
+          const idx = u * 8 + v;
+          const tx = rx0 + v * tileSize;
+          const ty = ry0 + u * tileSize;
+          const on = activeMask[idx] === 1 && quant[idx] !== 0;
+          const basis = basisPatterns[idx]!;
+          const sub = Math.max(1, tileSize / 8);
+
+          for (let by = 0; by < 8; by += 1) {
+            for (let bx = 0; bx < 8; bx += 1) {
+              const val = basis[by * 8 + bx]!;
+              const lum = Math.max(0, Math.min(255, Math.round((0.5 + val * 1.9) * 255)));
+              g.fillStyle = on
+                ? `rgb(${lum},${Math.round(lum * 0.94)},${Math.round(lum * 0.82)})`
+                : `rgba(${lum},${lum},${lum},0.16)`;
+              g.fillRect(tx + bx * sub, ty + by * sub, sub + 0.4, sub + 0.4);
+            }
+          }
+          g.strokeStyle = on ? pal.amber : pal.grid;
+          g.lineWidth = on ? 1.2 : 0.6;
+          g.strokeRect(tx + 0.5, ty + 0.5, tileSize - 1, tileSize - 1);
+        }
+      }
+
+      // Live IDCT reconstruction of the 8x8 benchmark block using ONLY the active lit DCT basis tiles!
+      const filtered = new Float64Array(64);
+      let activeCount = 0;
+      for (let i = 0; i < 64; i += 1) {
+        if (activeMask[i] === 1 && quant[i] !== 0) {
+          filtered[i] = quant[i]! * table[i]!;
+          activeCount += 1;
+        }
+      }
+      const recon8 = display.jpegIdct(filtered);
+
+      const bx0 = rx0 + actualGrid + 14;
+      const bSize = Math.min(rw - actualGrid - 18, Math.floor((rh - 34) / 2));
+      if (bSize >= 44) {
+        const draw8x8 = (arr: Float64Array, ox: number, oy: number, label: string) => {
+          const s = bSize / 8;
+          g.fillStyle = pal.muted;
+          g.font = '600 9.5px ui-monospace, SFMono-Regular, monospace';
+          g.fillText(label, ox, oy - 4);
+          for (let i = 0; i < 64; i += 1) {
+            const v = Math.max(0, Math.min(255, Math.round(arr[i]!)));
+            g.fillStyle = `rgb(${v},${v},${v})`;
+            g.fillRect(ox + (i & 7) * s, oy + (i >> 3) * s, s + 0.4, s + 0.4);
+          }
+          g.strokeStyle = pal.axis;
+          g.lineWidth = 1;
+          g.strokeRect(ox, oy, bSize, bSize);
+        };
+        draw8x8(BENCHMARK_BLOCK_8X8, bx0, ry0 + 12, isEn ? 'ORIG 8×8' : '原 8×8 块');
+        draw8x8(recon8, bx0, ry0 + bSize + 30, isEn ? `IDCT (${activeCount}/64)` : `拼图 (${activeCount}/64)`);
+      }
+    }
+  };
+
+  return {
+    mount(labCtx) {
+      ctx = labCtx;
+      const c2dCanvas = ctx.root.querySelector<HTMLCanvasElement>('[data-lab-c2d]');
+      if (c2dCanvas) {
+        c2d = createHiDpiCanvas2D(c2dCanvas);
+        c2dCanvas.style.cursor = 'pointer';
+        const onClick = (ev: PointerEvent) => {
+          const rect = c2dCanvas.getBoundingClientRect();
+          const x = ev.clientX - rect.left;
+          const y = ev.clientY - rect.top;
+          const gr = basisGridRect;
+          if (gr.size > 0 && x >= gr.x && x < gr.x + gr.size && y >= gr.y && y < gr.y + gr.size) {
+            const col = Math.floor(((x - gr.x) / gr.size) * 8);
+            const row = Math.floor(((y - gr.y) / gr.size) * 8);
+            const idx = row * 8 + col;
+            const cur = getActiveMask(ctx!.store.get().keepCoeffs).slice();
+            cur[idx] = cur[idx] ? 0 : 1;
+            manualMask = cur;
+            dirty = true;
+            ctx?.requestFrame();
+          }
+        };
+        c2dCanvas.addEventListener('pointerdown', onClick);
+        clickCleanup = () => c2dCanvas.removeEventListener('pointerdown', onClick);
+      }
+
+      if (c2dCanvas && c2d && typeof ResizeObserver !== 'undefined') {
+        const sync = () => {
+          const r = c2dCanvas.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            c2d?.resize(r.width, r.height);
+            dirty = true;
+            ctx?.requestFrame();
+          }
+        };
+        resizeObs = new ResizeObserver(sync);
+        resizeObs.observe(c2dCanvas);
+        sync();
+      }
+
+      if (ctx.pixel) {
+        ctx.pixel.registerAsset('jpeg:256', [
+          { key: 'src', buffer: sourceRgb.buffer.slice(0) as ArrayBuffer, w: IMG_SIZE, h: IMG_SIZE, format: 'rgb8' },
+        ]);
+        unsubWorker = ctx.pixel.onResult((res) => {
+          if (res.labId !== 'ch9.dct-jpeg' || res.op !== 'jpeg.image') return;
+          const out = res.outputs[0];
+          if (out) {
+            const rgb = new Uint8ClampedArray(out.buffer);
+            const tmp = document.createElement('canvas');
+            tmp.width = out.w;
+            tmp.height = out.h;
+            const tctx = tmp.getContext('2d');
+            if (tctx) {
+              const img = tctx.createImageData(out.w, out.h);
+              for (let i = 0; i < out.w * out.h; i += 1) {
+                img.data[i * 4] = rgb[i * 3]!;
+                img.data[i * 4 + 1] = rgb[i * 3 + 1]!;
+                img.data[i * 4 + 2] = rgb[i * 3 + 2]!;
+                img.data[i * 4 + 3] = 255;
+              }
+              tctx.putImageData(img, 0, 0);
+              reconCanvas = tmp;
+            }
+            if (res.scalars) {
+              workerStats = {
+                psnr_dB: Number(res.scalars.psnr_dB ?? 32),
+                zeros: Number(res.scalars.zeros ?? 0),
+                blocks: Number(res.scalars.blocks ?? 1024),
+                blocking_DN: Number(res.scalars.blocking_DN ?? 0),
+              };
+            }
+            dirty = true;
+            ctx?.requestFrame();
+          }
+        });
+      }
+
+      unsubscribe = ctx.store.subscribe((_p, _r, changed) => {
+        if (changed.includes('keepCoeffs')) manualMask = null;
+        if (changed.includes('quality') || changed.includes('sampling')) {
+          dispatchWorker();
+        }
+        dirty = true;
+        ctx?.requestFrame();
+      });
+      dispatchWorker();
+    },
+    render(_frame: LabFrame) {
+      draw();
+      dirty = false;
+    },
+    needsFrame() {
+      return dirty;
+    },
+    onTheme(_theme: ThemeMode) {
+      dirty = true;
+      ctx?.requestFrame();
+    },
+    setReducedMotion() {
+      dirty = true;
+    },
+    onGpuLost() {},
+    async onGpuRestored() {},
+    suspend() {
+      dirty = false;
+    },
+    resume() {
+      dirty = true;
+      ctx?.requestFrame();
+    },
+    dispose() {
+      clickCleanup?.();
+      unsubscribe?.();
+      unsubWorker?.();
+      resizeObs?.disconnect();
+      ctx?.pixel?.dispose('ch9.dct-jpeg');
+      reconCanvas = null;
+      c2d = null;
+      ctx = null;
+    },
+  };
+}

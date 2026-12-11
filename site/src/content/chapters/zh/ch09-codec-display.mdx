@@ -1,0 +1,129 @@
+---
+slug: ch09-codec-display
+chapter: 9
+kicker: 'CHAPTER 09 · CODECS, ULTRAHDR GAIN MAP & DISPLAY PHOTON LOOP'
+title: '第 9 章：编码压缩、Gain Map 与屏幕发光闭环'
+lead: '一张 2400 万像素未压缩 8-bit 彩图高达 72 MB，现代图像编码如何精准“偷工减料”于人眼盲区将其压至十分之一？从 4:2:0 红蓝文字破绽、64 块 DCT 积木与 UltraHDR 增益图，到 LCD 与 OLED PenTile 显微镜——在这里，比特重新化作光子飞入你的视锥细胞，完成跨越九章的宏大闭环。'
+toc:
+  - { id: 's-9-1', code: '9.1', label: 'YCbCr 分离与 4:2:0 红蓝文字破绽' }
+  - { id: 's-9-2', code: '9.2', label: '8×8 DCT、Annex K 量化与现代编解码演进' }
+  - { id: 's-9-3', code: '9.3', label: 'EXIF、ICC 色彩管理与 ISO 21496-1 UltraHDR' }
+  - { id: 's-9-4', code: '9.4', label: 'LCD vs OLED 子像素显微镜与蓝噪声抖动' }
+  - { id: 's-9-5', code: '9.5', label: '光子闭环回顾：重返第 1 章基准拍摄' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+import ReferenceShotCard from '../../../components/ReferenceShotCard.astro';
+
+<section id="s-9-1">
+## 9.1 YCbCr 分离与 4:2:0 红蓝文字破绽
+
+人眼视网膜对**黑白明暗细节（亮度 Y）**极度敏锐，却对**纯色彩变化（色度 Cb / Cr）**天生近视。JPEG、HEIF 与 AVIF 压缩的第一刀，正是把高度相关的 RGB 拆成独立的 Y、Cb、Cr，随即对色度施以 <Term id="chroma-subsampling" locale="zh" />：**4:2:0 把每 2×2 四个像素合并共享一对色度值，连算法都还没开跑，原始数据体积就已经立省 50%！**
+
+在树林、人像与夕阳风景里，4:2:0 几乎天衣无缝；可一旦换上**纯红底色上的纯蓝 1 像素细字**，灾难立刻爆发——红与蓝的亮度差微弱，信息全靠 Cb/Cr 剧烈跳变承载，2×2 块粗暴平均瞬间把锐利字迹糊成紫灰锯齿！在下方实验台切换三个预设并放大 8× 像素镜：
+
+<Lab id="ch9.ycbcr-subsampling" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-9-1-ycbcr" title="展开：ITU-T T.871 (BT.601) 与 BT.709 全范围 RGB↔YCbCr 矩阵" locale="zh">
+  <p>
+    静态 JPEG 遵循 ITU-T T.871（JFIF 全摆幅 0–255 BT.601 权重 K_R = 0.299, K_G = 0.587, K_B = 0.114），而现代高清视频、HEIF 与 AVIF 多采用 ITU-R BT.709 权重（0.2126 / 0.7152 / 0.0722），两者互逆矩阵均精确可逆<Cite id="itu-t871-jfif" locale="zh" />。
+  </p>
+  <Formula
+    id="ch9-ycbcr"
+    tex={String.raw`Y = K_R R + K_G G + K_B B, \qquad C_b = 128 + \frac{B - Y}{2(1 - K_B)}, \qquad C_r = 128 + \frac{R - Y}{2(1 - K_R)}`}
+    label="全范围 0–255 RGB 到 YCbCr 通用精确变换式"
+  />
+</Deep>
+</section>
+
+<section id="s-9-2">
+## 9.2 8×8 DCT、Annex K 量化与现代编解码演进
+
+拆分色度之后，Baseline JPEG 将画面切成无数 **8×8 像素方块**，用二维离散余弦变换把每一块拆解为 **64 块黑白余弦“频率积木”**（左上角是代表平均亮度的 DC 直流块，越往右下角条纹越密）。神奇的是，自然图像 90% 以上的能量会瞬间坍缩到左上角寥寥几个低频积木里！
+
+紧接着落下的才是 JPEG 唯一、也最致命的“有损大刀”——<Term id="dct-quantization" locale="zh" />：拿 ITU-T T.81 Annex K 量化表逐项相除并四舍五入，把右下角大片高频系数直接归零，再用 Zig-Zag 蛇形扫描、DPCM、RLE 与霍夫曼无损打包。一旦 Quality 拖到 12，相邻 8×8 块均值脱节爆出**方格块效应**，锐利文字边缘因缺失高频余弦波而泛起吉布斯**振铃波纹（蚊式噪声）**！点击下方右侧 64 个 DCT 积木，亲手拼出 8×8 图像块并实时调节整图 Quality：
+
+<Lab id="ch9.dct-jpeg" locale="zh" />
+
+三十年间，现代静态图像编解码器在 JPEG 基础上完成了全面换代：
+
+| 技术维度 | **JPEG (1992)** | **HEIF / HEVC (2015)** | **AVIF / AV1 (2019)** | **JPEG XL (2021)** |
+| :--- | :--- | :--- | :--- | :--- |
+| **色彩与位深** | 8-bit YCbCr | 8 / 10 / 12-bit YCbCr | 8 / 10 / 12-bit YCbCr / RGB | 最高 32-bit 浮点 · 原生感知 XYB |
+| **块划分结构** | 固定 8×8 | 递归四叉树 4×4–64×64 | 灵活矩形 4×4–128×128 | VarDCT 8×8–256×256 + Modular |
+| **帧内预测** | 无（仅 DC 差分） | 35 模式（角度 + Planar） | 56 角度 + Paeth + CfL | 上下文局部梯度 + 色度预测 |
+| **环内去伪影** | 无（块效应裸露） | DBF 去块 + SAO | DBF + CDEF 去振铃 + 环路恢复 | Gaborish 保边 + 大核自然消块 |
+| **熵编码** | Huffman | CABAC 算术编码 | 多符号算术编码 | ANS 非对称数字系统 |
+| **同画质体积** | 基准 100% | 约 45%–55% | 约 35%–45% | 约 40%–50%（可无损重压旧 JPEG） |
+
+<Deep id="deep-9-2-dct" title="展开：ITU-T T.81 2D DCT-II、IJG Quality 缩放与现代编解码文献" locale="zh">
+  <p>
+    Baseline JPEG 完整规范出自 ITU-T T.81 / ISO 10918-1（1992），Quality 1–100 量化表缩放由 Independent JPEG Group（libjpeg）确立；后续三代演进对应 HEIF/HEVC（ISO 23008-12）、AOMedia AV1/AVIF 与 JPEG XL（ISO/IEC 18181）<Cite id="itu-t81-jpeg" locale="zh" /><Cite id="ijg-libjpeg" locale="zh" /><Cite id="heif-avif-jxl" locale="zh" />。
+  </p>
+  <Formula
+    id="ch9-dct"
+    tex={String.raw`\mathbf{F} = \mathbf{C}\,(\mathbf{I}-128)\,\mathbf{C}^T, \qquad F_Q(u,v) = \mathrm{round}\!\left(\frac{F(u,v)}{Q(u,v)}\right), \qquad S = \begin{cases}\lfloor 5000/Q\rfloor, & Q<50 \\ 200-2Q, & Q\ge 50\end{cases}`}
+    label="正交矩阵形式 2D DCT-II、量化取整与 IJG Quality 缩放公式"
+  />
+</Deep>
+</section>
+
+<section id="s-9-3">
+## 9.3 EXIF、ICC 色彩管理与 ISO 21496-1 UltraHDR
+
+照片文件里远不止像素矩阵，还藏着三件决定它“能不能被正确看见”的元数据：**EXIF** 记录拍摄光圈、快门、焦距与最容易令竖图横倒的 `Orientation` 方向标签；**ICC Profile** 声明文件里的 `(255,0,0)` 究竟对应 sRGB 还是 Display P3 物理色度（一旦剥离 ICC，P3 广色域图被当成 sRGB 读会瞬间发灰，反之 sRGB 图直喂广色域屏则全员变“荧光关公”）。
+
+而解决“老电脑正常看、旗舰 OLED 高光刺眼亮起来”的终极封装，正是统一了 Google UltraHDR 与 Apple Adaptive HDR 的 <Term id="gain-map-hdr" locale="zh" />（ISO 21496-1）：在同一个标准 `.jpg` 里塞进一张精修的 **8-bit SDR 基础图**，外加一张极小巧的**单通道对数增益图（Gain Map）**。普通 SDR 屏只看基础图；一旦在 HDR 屏幕上打开，系统按当前屏幕动态余量（Headroom）实时指数提亮太阳、雪面与灯火，暗部与人脸却纹丝不动！拖动下方屏幕 Headroom 滑块体验从 100-nit 到 1600-nit 的平滑爆发：
+
+<Lab id="ch9.gainmap-hdr" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-9-3-gainmap" title="展开：ISO 21496-1 Gain Map 自适应重建方程与 ICC v4 色彩管理" locale="zh">
+  <p>
+    EXIF 与基于 D50 PCS 的色彩管理系统（macOS ColorSync / Windows WCS）由 CIPA DC-008 与 ICC.1:2022（v4.4）定义；双层后向兼容 HDR 重建标准则由 ISO/IEC 21496-1:2025 结合 ITU-R BT.2408 203-nit 漫反射白点确立<Cite id="icc-v4-2022" locale="zh" /><Cite id="iso-21496-1-gainmap" locale="zh" /><Cite id="itu-bt2100-2018" locale="zh" />。
+  </p>
+  <Formula
+    id="ch9-gainmap"
+    tex={String.raw`w = \mathrm{clamp}\!\left(\frac{\log_2 H_{\text{disp}} - H_{\text{base}}}{H_{\text{alt}} - H_{\text{base}}},\,0,\,1\right), \qquad I_{\text{HDR}} = (I_{\text{SDR}} + k_{\text{sdr}})\,2^{\,\big[g_{\min}+(g_{\max}-g_{\min})G^{1/\gamma}\big]w} - k_{\text{hdr}}`}
+    label="ISO/IEC 21496-1 Gain Map 按屏幕动态余量在线性光域的精确重建公式"
+  />
+</Deep>
+</section>
+
+<section id="s-9-4">
+## 9.4 LCD vs OLED 子像素显微镜与蓝噪声抖动
+
+旅程的最后一站，发生在你眼前这块发光玻璃的微米表层。当 GPU 合成器把像素交给显示面板时，两道硬件物理决定了最终观感：
+
+第一道是**8-bit 色带 vs 10-bit 与抖动**：在平滑的暮色天空中，8-bit 每通道只有 256 级，一旦步长大于人眼 1% JND，天空便会裂出一圈圈丑陋的等高线色带；10-bit 把台阶扩充 4 倍至 1024 级，而在 8-bit 面板上注入高频无结构的 <Term id="blue-noise-dither" locale="zh" />，竟能借人眼的空间低通滤波把断层重新抹得丝滑如绸！
+
+第二道是**LCD 被动滤光 vs OLED 主动自发光**的截然不同微结构：下方左侧 **Fig 9.4** 精密剖开了两种屏幕的内部堆栈——LCD 像一扇永远开着大白背光灯的百叶窗（背光板 → 下偏振片 → TFT 与液晶层 → RGB 垂直条状滤色片），哪怕拼命关紧百叶窗，暗场依然会漏出灰光（原生对比度约 1000:1）；右侧的 <Term id="pentile-oled" locale="zh" /> 则是百万盏独立自发光微型有机灯泡，要黑就直接拉闸断电，实现近乎无限的纯黑对比度，并以双倍绿小点配共享红蓝钻石点延长蓝光寿命，同时需在低亮度下借高频 PWM 缓解闪烁。点击下方预设放大 40× 亲眼看看白色的“红绿蓝三点真相”：
+
+<Lab id="ch9.display-microscope" locale="zh" figure="fig94-subpixel" surfaceKind="cavity" />
+
+<Deep id="deep-9-4-display" title="展开：Void-and-Cluster 蓝噪声抖动、LCD 漏光对比度与 OLED PWM 调光" locale="zh">
+  <p>
+    Ulichney（1993）提出 Void-and-Cluster 蓝噪声阈值掩膜，把量化噪声推向人眼 Barten（1999）对比敏感度极低的高频区域；广色域 10/12-bit 显示基色与动态对比度规范参见 ITU-R BT.2020-2<Cite id="ulichney-1993-bluenoise" locale="zh" /><Cite id="barten-1999-csf" locale="zh" /><Cite id="itu-bt2020-2015" locale="zh" />。
+  </p>
+  <Formula
+    id="ch9-display-contrast"
+    tex={String.raw`L_{\text{LCD}} = L_{\text{BL}}\big(\varepsilon + (1-\varepsilon)T\big),\quad \text{CR}_{\text{LCD}} = \frac{1}{\varepsilon}, \qquad L_{\text{OLED}}(t) = L_{\text{peak}}\,D\cdot\mathbf{1}_{\{f_{\text{PWM}}t\bmod 1 < d\}}`}
+    label="LCD 背光漏光对比度极限与 OLED 自发光 PWM 瞬时门控模型"
+  />
+</Deep>
+</section>
+
+<section id="s-9-5">
+## 9.5 光子闭环回顾：重返第 1 章基准拍摄
+
+退后一步，把眼睛从 40× 显微镜移回整块屏幕——你刚刚目睹了人类影像工程最壮丽的接力赛。
+
+此刻从你屏幕射出的，根本不是当年照在苹果与云朵上的连续太阳光谱，而是红（~630 nm）、绿（~530 nm）、蓝（~455 nm）三支窄带发光微单元发射的离散光子。可当这束屏幕光子穿过你的瞳孔与晶状体、撞击视网膜中央凹的 L、M、S 三锥细胞时，它激起的神经电信号比例与你亲眼站在日光现场时分毫不差——**第 1 章的 <Term id="metamerism" locale="zh" /> 魔法，在第 9 章的屏幕表面画上了圆满的句号！**
+
+从自然光子出发，穿过 <Val ref="shot.focalLength_mm" /> <Val ref="shot.fNumber" /> 镜头，落入全画幅 <Val ref="shot.sensor" />（像元 <Val ref="shot.pixelPitch_um" />）的 <Val ref="shot.bitDepth" /> RAW 硅片，经 <Val ref="shot.wbK" /> 白平衡、去马赛克、CCM、HDR+、AgX、DCT 与 Gain Map 编码，最终重归 <Val ref="shot.colorSpace" /> 屏幕发光与你的视网膜——以下是贯穿全书九章的同一基准拍摄档案：
+
+<ReferenceShotCard locale="zh" />
+</section>

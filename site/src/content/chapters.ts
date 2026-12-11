@@ -81,7 +81,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     subKey: 'ch.7.sub',
     labsCount: 4,
     figures: [],
-    implemented: false,
+    implemented: true,
   },
   {
     number: 8,
@@ -91,7 +91,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     subKey: 'ch.8.sub',
     labsCount: 4,
     figures: [],
-    implemented: false,
+    implemented: true,
   },
   {
     number: 9,
@@ -101,7 +101,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     subKey: 'ch.9.sub',
     labsCount: 4,
     figures: ['fig94-subpixel'],
-    implemented: false,
+    implemented: true,
   },
 ] as const;
 

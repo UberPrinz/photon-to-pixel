@@ -1,0 +1,122 @@
+---
+slug: ch08-computational-hdr
+chapter: 8
+kicker: 'CHAPTER 08 · COMPUTATIONAL PHOTOGRAPHY, HDR+ & TONE MAPPING'
+title: '第 8 章：计算摄影、HDR+ 与色调映射'
+lead: '小底手机单颗像素的满阱容量只有全画幅的十分之一，却能在霓虹夜景下拍出高光不炸、暗部纯净的照片——秘密在于用毫秒级多帧连拍打破物理天花板，再借双边保边滤波、感知比特压缩与 AgX 色调映射，把跨越十万倍亮度差的真实世界装进屏幕。'
+toc:
+  - { id: 's-8-1', code: '8.1', label: 'Google HDR+ 多帧对齐与 2D 频域 Wiener 去鬼影' }
+  - { id: 's-8-2', code: '8.2', label: '空域降噪与锐化：双边保边滤波 vs USM 光晕陷阱' }
+  - { id: 's-8-3', code: '8.3', label: '18% 中灰真相：线性光为何在 8-bit 下暗部崩坏？' }
+  - { id: 's-8-4', code: '8.4', label: 'Tone Mapping 竞技场：ACES 霓虹色偏与 AgX 滚落' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+
+<section id="s-8-1">
+## 8.1 Google HDR+ 多帧对齐与 2D 频域 Wiener 去鬼影
+
+手机主摄单像素仅约 1 µm 宽，满阱容量比全画幅小一个数量级：如果拉长曝光救暗部，霓虹灯牌和天空会瞬间溢出成死白；如果压短曝光保高光，暗部又会被光子散粒噪声淹没。**Google HDR+** 给出了改写整个手机摄影史的解法：**放弃“一暗一亮”的传统包围曝光，改用恒定欠曝短曝光在几百毫秒内连拍 8 帧 RAW！**
+
+短曝光同时锁住了高光细节并冻结了手抖；紧接着算法挑出最锐利的一帧作为参考帧，把其余 7 帧切成 16×16 重叠小块对齐，并送进二维傅里叶空间频率域执行 <Term id="wiener-merge" locale="zh" />。它的神奇之处在于“逐频率辨别真假差异”：**静态暗部里帧间差异只是随机噪点，算法放手把 8 帧平均降噪 √8 倍；一旦路过飞驰的汽车或晃动行人，频域差异远超噪声阈值，权重瞬间飙升自动退回参考帧，绝不留下半透明鬼影！**
+
+在下方实验台拖动帧数 N、Wiener 常数 c 与噪声估计 σ（Worker 已缓存 16×16 2D FFT 频谱，调参瞬间实时刷新），对比左侧单帧重噪与右侧频域融合画面：
+
+<Lab id="ch8.hdrplus-merge" locale="zh" />
+
+<Deep id="deep-8-1-hdrplus" title="展开：HDR+ 2D 频域 Wiener 收缩公式与多帧超分 MFSR" locale="zh">
+  <p>
+    Hasinoff 等人（SIGGRAPH Asia 2016）提出恒定欠曝连拍、金字塔块对齐与频域 Wiener 鲁棒融合（c = 8）；随后 Wronski 等人（SIGGRAPH 2019）进一步利用手持自然微颤产生的亚像素漂移直接融合多帧 Bayer RAW，彻底绕过去马赛克实现手持多帧超分辨率（MFSR）<Cite id="hasinoff-2016-hdrplus" locale="zh" /><Cite id="wronski-2019-mfsr" locale="zh" /><Cite id="delbracio-2021" locale="zh" />。
+  </p>
+  <Formula
+    id="ch8-wiener"
+    tex={String.raw`A_z(\omega) = \frac{|D_z(\omega)|^2}{|D_z(\omega)|^2 + c\,\sigma^2}, \qquad \tilde{T}_0(\omega) = \frac{1}{N}\sum_{z=0}^{N-1}\Big(T_z(\omega) + A_z(\omega)\big(T_0(\omega)-T_z(\omega)\big)\Big)`}
+    label="Google HDR+ 2D 频域 Wiener 鲁棒收缩权重与成对融合公式"
+  />
+  <p>
+    理想静态区域内 N 帧独立噪声方差按 1/N 衰减（标准差降低 √N 倍，动态范围净增 0.5·log₂N 档）；而在运动物体处 |D_z| ≫ σ 使 A_z → 1，平滑回退参考帧零鬼影。
+  </p>
+</Deep>
+</section>
+
+<section id="s-8-2">
+## 8.2 空域降噪与锐化：双边保边滤波 vs USM 光晕陷阱
+
+即便完成多帧融合，单帧高 ISO 照片仍需空域降噪与锐化。经典高斯模糊只看像素之间的空间距离——窗口一旦横跨屋檐与夜空的明暗悬崖，它就把亮像素和暗像素一锅端地混成灰雾，噪点平了、边缘也毁了。
+
+<Term id="bilateral-filter" locale="zh" /> 加装了一名“亮度哨兵”：只有**空间靠得近、且亮度与中心相近**的邻居才获准参与平均。一旦跨过明暗阶跃悬崖，值域高斯权重瞬间归零，平地变得丝滑而锐边纹丝不动。
+
+而在锐化端，源自胶片暗房的 <Term id="unsharp-mask" locale="zh" /> 通过“原图减去模糊版”提取高频细节并叠回原图。只要你把强度 α 拉过头，暗边会被向下拉出黑沟（Undershoot）、亮边会被向上推爆成白线（Overshoot），建筑轮廓外围立刻亮起刺眼的数码“黑白光晕（Haloing）”。在下方实验台切换三种模式，观察右侧 1D 亮度剖面曲线如何尖刺过冲：
+
+<Lab id="ch8.bilateral-usm" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-8-2-bilateral" title="展开：双边滤波核、非局部均值 NLM 与 USM 光晕方程" locale="zh">
+  <p>
+    Tomasi &amp; Manduchi（ICCV 1998）确立了双边滤波的双核乘积形式；面对强噪声下的纹理保护，Buades、Coll &amp; Morel（CVPR 2005）提出在搜索窗内按图像块自相似性加权的非局部均值（NLM）降噪<Cite id="tomasi-manduchi-1998" locale="zh" /><Cite id="buades-2005-nlm" locale="zh" />。
+  </p>
+  <Formula
+    id="ch8-bilateral-usm"
+    tex={String.raw`I_{\text{bilat}}(p) = \frac{1}{W_p}\sum_{q\in\Omega} G_{\sigma_s}(\|p-q\|)\,G_{\sigma_r}(|I(p)-I(q)|)\,I(q), \qquad I_{\text{USM}} = I + \alpha\,(I - G_\sigma * I)`}
+    label="双边保边滤波方程与非锐化掩膜（USM）锐化算子"
+  />
+</Deep>
+</section>
+
+<section id="s-8-3">
+## 8.3 18% 中灰真相：线性光为何在 8-bit 下暗部崩坏？
+
+传感器是绝对诚实的线性光子计数器：光强翻倍，读数翻倍。但人类眼睛完全不按线性工作——根据心理物理学规律，**一张物理反射率仅有 18% 的摄影测光灰卡，在人眼看来恰好稳坐纯黑与纯白的视觉正中央（50% 感知亮度）！**
+
+这一生理特性直接决定了数字图像的生死经济学：如果你天真地用 8-bit（256 级）直接存储线性光强，最亮的那 1 档曝光（0.5–1.0）会白白吃掉整整 **128 个码字（一半容量）**，而人眼最敏感的底部 4 档暗部只分到区区 **16 个码字**，平滑的暮色阴影立刻崩裂成惨不忍睹的等高线色带！
+
+因此，所有图像在存盘前必须经过一套感知压缩机——<Term id="oetf-eotf" locale="zh" />（如 SDR 的 sRGB Gamma，或 HDR 的 10-bit PQ 与 HLG）：先用凹曲线把暗部拉宽、亮部压紧，让有限码字均匀贴合人眼最小可觉差（JND），等播放时再由显示器用 EOTF 逆展开还原为真实物理光强。试着把下方位深降到 5-bit，一键切换 Linear 与 sRGB，亲眼见证暗部码字密度的天壤之别：
+
+<Lab id="ch8.gamma-bits" locale="zh" />
+
+<Deep id="deep-8-3-oetf" title="展开：Weber–Fechner / Stevens 感知律与 sRGB / PQ / HLG 国际标准方程" locale="zh">
+  <p>
+    Weber–Fechner 对数律与 Stevens（1961）0.33 幂律揭示了 18% 线性光 ≈ 50% 感知中灰的心理物理根源；工程标准中，IEC 61966-2-1 定义分段 sRGB OETF/EOTF，Miller 等人（2013）与 SMPTE ST 2084 基于 Barten（1999）对比敏感度函数导出 0–10,000 nits 绝对亮度 PQ，ITU-R BT.2100 与 BT.2408 则同时规范了后向兼容的 HLG 曲线与 203 nits HDR 参考漫反射白点<Cite id="stevens-1961" locale="zh" /><Cite id="iec-61966-2-1" locale="zh" /><Cite id="miller-2013-pq" locale="zh" /><Cite id="itu-bt2100-2018" locale="zh" /><Cite id="barten-1999-csf" locale="zh" />。
+  </p>
+  <Formula
+    id="ch8-srgb-pq"
+    tex={String.raw`C_{\text{sRGB}} = \begin{cases}12.92\,C_{\text{lin}}, & C_{\text{lin}} \le 0.0031308 \\ 1.055\,C_{\text{lin}}^{1/2.4}-0.055, & C_{\text{lin}} > 0.0031308\end{cases}, \qquad E'_{\text{PQ}} = \left(\frac{c_1 + c_2 Y^{m_1}}{1 + c_3 Y^{m_1}}\right)^{m_2}`}
+    label="IEC 61966-2-1 sRGB 分段 OETF 与 SMPTE ST 2084 绝对亮度 PQ 编码"
+  />
+  <Formula
+    id="ch8-hlg"
+    tex={String.raw`E'_{\text{HLG}} = \begin{cases}\sqrt{3E}, & 0\le E \le \tfrac{1}{12} \\ a\ln(12E - b) + c, & \tfrac{1}{12} < E \le 1\end{cases}, \qquad \gamma_{\text{sys}} = 1.2 + 0.42\log_{10}\!\left(\frac{L_W}{1000}\right)`}
+    label="ITU-R BT.2100 HLG OETF 与屏幕峰值自适应系统 Gamma"
+  />
+</Deep>
+</section>
+
+<section id="s-8-4">
+## 8.4 Tone Mapping 竞技场：ACES 霓虹色偏与 AgX 滚落
+
+真实世界的线性光没有上限——室内阴影也许只有 0.02，但一根纯蓝霓虹灯管或汽车红尾灯的线性辐射亮度可以轻松冲破 **15.0 甚至 100.0**。把无上限的场景线性光优雅地压进 `[0, 1]` 显示区间，就是 <Term id="tone-mapping" locale="zh" /> 的使命。
+
+早期线性裁切会把超过 1.0 的高光一刀切死成白板；Reinhard 与 Hable Filmic 借胶片 S 曲线柔顺压下了高光肩部；电影工业广泛采用的 **ACES Filmic** 反差迷人，却在极高亮纯色霓虹灯面前暴露了著名的“臭名昭著六色”色偏——逐通道冲顶会把极亮蓝灯扭曲成刺眼的荧光紫、把大红霓虹烧成塑料死黄块！
+
+现代电影与 Blender 4 默认采用的 <Term id="agx-tmo" locale="zh" /> 从银盐胶片串扰与视锥光漂白中汲取灵感：先用一块 Inset 矩阵把极纯色适度向白点内缩，再走 16.5 档对数 S 曲线，最后用 Outset 矩阵恢复中间调活力——于是炽热灯芯自然泛白发光，光晕边缘保留纯正霓虹本色！点击下方预设，对比 Linear、ACES 与 AgX 在 10× 霓虹灯管下的高光质感：
+
+<Lab id="ch8.tmo-arena" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-8-4-tmo" title="展开：Reinhard、Hable、ACES 拟合与 AgX Inset/Outset 矩阵数学" locale="zh">
+  <p>
+    经典色调映射演进跨越 Reinhard 等人（SIGGRAPH 2002）、Hable（GDC 2010 Uncharted 2 Filmic）、Narkowicz（2015）对 AMPAS ACES RRT+ODT 的实时拟合，直至 Troy Sobotka 与 Benjamin Wrensch（2023）确立的 AgX Inset/Outset 视图变换框架<Cite id="reinhard-2002" locale="zh" /><Cite id="hable-2010" locale="zh" /><Cite id="ampas-acescg-2015" locale="zh" /><Cite id="narkowicz-2015-aces" locale="zh" /><Cite id="sobotka-agx-2023" locale="zh" />。
+  </p>
+  <Formula
+    id="ch8-tmo-formulas"
+    tex={String.raw`L_{\text{Reinhard}} = \frac{L(1 + L/L_w^2)}{1+L}, \qquad \text{ACES}(x) = \mathrm{clamp}\!\left(\frac{x(2.51x+0.03)}{x(2.43x+0.59)+0.14},\,0,\,1\right)`}
+    label="白点扩展 Reinhard 与 Narkowicz ACES Filmic 有理拟合"
+  />
+  <Formula
+    id="ch8-agx"
+    tex={String.raw`\mathbf{t} = \frac{\mathrm{clamp}\!\big(\log_2(\mathbf{M}_{\text{inset}}\mathbf{c}_{\text{lin}}),\,-12.4739,\,4.0261\big)+12.4739}{16.5}, \qquad \mathbf{c}_{\text{AgX}} = \big[\mathrm{clamp}(\mathbf{M}_{\text{outset}}P_6(\mathbf{t}))\big]^{2.2}`}
+    label="Minimal AgX 16.5 EV 对数 S 曲线与 Inset/Outset 高光去饱和滚落"
+  />
+</Deep>
+</section>

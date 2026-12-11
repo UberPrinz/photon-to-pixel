@@ -1,0 +1,129 @@
+---
+slug: ch09-codec-display
+chapter: 9
+kicker: 'CHAPTER 09 · CODECS, ULTRAHDR GAIN MAP & DISPLAY PHOTON LOOP'
+title: 'Chapter 9: Codecs, Gain Maps & The Display Photon Loop'
+lead: 'An uncompressed 24-megapixel 8-bit bitmap consumes 72 MB—how do modern codecs shrink it tenfold by discarding precisely what human vision cannot see? From 4:2:0 red/blue text failure, 64 DCT basis tiles, and UltraHDR Gain Maps to our LCD vs. OLED PenTile microscope, bits turn back into photons to complete the nine-chapter loop.'
+toc:
+  - { id: 's-9-1', code: '9.1', label: 'YCbCr Separation & 4:2:0 Red/Blue Text Failure' }
+  - { id: 's-9-2', code: '9.2', label: '8×8 DCT, Annex K Quantization & Modern Codecs' }
+  - { id: 's-9-3', code: '9.3', label: 'EXIF, ICC Color Management & ISO 21496-1 UltraHDR' }
+  - { id: 's-9-4', code: '9.4', label: 'LCD vs. OLED Subpixel Microscope & Blue-Noise Dither' }
+  - { id: 's-9-5', code: '9.5', label: 'Closing the Photon Loop: Back to Chapter 1' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+import ReferenceShotCard from '../../../components/ReferenceShotCard.astro';
+
+<section id="s-9-1">
+## 9.1 YCbCr Separation & 4:2:0 Red/Blue Text Failure
+
+Human retinas resolve fine **luminance (Y)** edges far more sharply than **chrominance (Cb / Cr)** variations. JPEG, HEIF, and AVIF immediately decorrelate RGB into YCbCr and apply <Term id="chroma-subsampling" locale="en" />: **4:2:0 averages every 2×2 pixel block into a single Cb/Cr pair, slashing raw data volume by 50% before compression even begins!**
+
+On landscapes and portraits, 4:2:0 looks virtually indistinguishable from 4:4:4. Switch to **1-pixel blue text over a pure red background**, however, and the illusion shatters: red and blue carry modest luma contrast while nearly all edge energy lives in huge Cb/Cr jumps that 2×2 averaging smears into fuzzy magenta stairs. Switch presets and inspect the 8× loupe below:
+
+<Lab id="ch9.ycbcr-subsampling" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-9-1-ycbcr" title="Deep Dive: ITU-T T.871 (BT.601) & BT.709 Full-Range RGB↔YCbCr Matrices" locale="en">
+  <p>
+    Still-image JFIF JPEG mandates ITU-T T.871 full-range 0–255 BT.601 weights (K_R = 0.299, K_G = 0.587, K_B = 0.114), whereas HD video, HEIF, and AVIF typically adopt ITU-R BT.709 weights (0.2126 / 0.7152 / 0.0722) with exact analytic inverses<Cite id="itu-t871-jfif" locale="en" />.
+  </p>
+  <Formula
+    id="ch9-ycbcr"
+    tex={String.raw`Y = K_R R + K_G G + K_B B, \qquad C_b = 128 + \frac{B - Y}{2(1 - K_B)}, \qquad C_r = 128 + \frac{R - Y}{2(1 - K_R)}`}
+    label="Exact full-range 0–255 RGB to YCbCr transformation"
+  />
+</Deep>
+</section>
+
+<section id="s-9-2">
+## 9.2 8×8 DCT, Annex K Quantization & Modern Codecs
+
+Next, Baseline JPEG slices each channel into **8×8 pixel blocks** and projects every block onto **64 cosine spatial-frequency basis tiles** via the 2D Discrete Cosine Transform (top-left DC holds the block average; bottom-right encodes fine diagonal checkerboards). In natural photos, over 90% of block energy collapses into just a handful of top-left low-frequency coefficients.
+
+Now falls JPEG's single lossy blade—<Term id="dct-quantization" locale="en" />: dividing every DCT coefficient by the ITU-T T.81 Annex K table and rounding to integers zeros out the entire high-frequency corner, followed by lossless Zig-Zag scan, DPCM, RLE, and Huffman coding. Drag Quality down to 12 and adjacent 8×8 blocks decouple into visible **blocking grids**, while truncated cosines ripple around sharp edges as Gibbs **ringing (mosquito noise)**. Click any of the 64 basis tiles below to synthesize an 8×8 block live alongside our 256² Annex K worker:
+
+<Lab id="ch9.dct-jpeg" locale="en" />
+
+Over three decades, modern image codecs have systematically replaced every rigid link in JPEG:
+
+| Dimension | **JPEG (1992)** | **HEIF / HEVC (2015)** | **AVIF / AV1 (2019)** | **JPEG XL (2021)** |
+| :--- | :--- | :--- | :--- | :--- |
+| **Color & Bit Depth** | 8-bit YCbCr | 8 / 10 / 12-bit YCbCr | 8 / 10 / 12-bit YCbCr / RGB | Up to 32-bit float · perceptual XYB |
+| **Block Partition** | Fixed 8×8 | Quadtree 4×4–64×64 | Flexible 4×4–128×128 | VarDCT 8×8–256×256 + Modular |
+| **Intra Prediction** | None (DC DPCM only) | 35 modes (Angular + Planar) | 56 angles + Paeth + CfL | Context gradient + chroma prediction |
+| **In-Loop Filtering** | None (exposed blocks) | DBF deblocking + SAO | DBF + CDEF deringing + Loop Rest. | Gaborish edge-safe + large blocks |
+| **Entropy Coding** | Huffman | CABAC arithmetic coding | Multi-symbol arithmetic | ANS (Asymmetric Numeral Systems) |
+| **Equivalent Size** | Baseline 100% | ~45%–55% | ~35%–45% | ~40%–50% (lossless JPEG transcode) |
+
+<Deep id="deep-9-2-dct" title="Deep Dive: ITU-T T.81 2D DCT-II, IJG Scaling & Post-JPEG Codecs" locale="en">
+  <p>
+    Baseline JPEG is defined by ITU-T T.81 / ISO 10918-1 (1992) with Quality 1–100 scaling standardized by the Independent JPEG Group (libjpeg); modern successors span HEIF/HEVC (ISO 23008-12), AOMedia AV1/AVIF, and JPEG XL (ISO/IEC 18181)<Cite id="itu-t81-jpeg" locale="en" /><Cite id="ijg-libjpeg" locale="en" /><Cite id="heif-avif-jxl" locale="en" />.
+  </p>
+  <Formula
+    id="ch9-dct"
+    tex={String.raw`\mathbf{F} = \mathbf{C}\,(\mathbf{I}-128)\,\mathbf{C}^T, \qquad F_Q(u,v) = \mathrm{round}\!\left(\frac{F(u,v)}{Q(u,v)}\right), \qquad S = \begin{cases}\lfloor 5000/Q\rfloor, & Q<50 \\ 200-2Q, & Q\ge 50\end{cases}`}
+    label="Orthogonal matrix 2D DCT-II, quantization rounding, and IJG quality scaling"
+  />
+</Deep>
+</section>
+
+<section id="s-9-3">
+## 9.3 EXIF, ICC Color Management & ISO 21496-1 UltraHDR
+
+Image containers hold far more than pixel grids. **EXIF** stores lens, shutter, ISO, and the infamous `Orientation` tag (ignoring it tips portrait captures sideways), while an embedded **ICC Profile** tells the operating system which physical chromaticities `(255,0,0)` actually means—strip a Display P3 profile and browsers render it flat and washed out as sRGB; feed untagged sRGB to a wide-gamut panel and skin tones turn neon sunburned.
+
+To deliver vivid HDR highlights on flagship OLEDs without breaking legacy SDR screens, ISO 21496-1 unified Google UltraHDR and Apple Adaptive HDR around <Term id="gain-map-hdr" locale="en" />: one standard `.jpg` carries a crafted **8-bit SDR base image** plus a compact **single-channel logarithmic gain map**. SDR displays render the base image untouched; HDR displays scale highlights exponentially by live display headroom while leaving shadows and faces completely steady. Slide headroom from 1.0× to 4.9× below:
+
+<Lab id="ch9.gainmap-hdr" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-9-3-gainmap" title="Deep Dive: ISO 21496-1 Gain Map Reconstruction & ICC v4 Management" locale="en">
+  <p>
+    EXIF metadata and D50 PCS color management (ColorSync / WCS) follow CIPA DC-008 and ICC.1:2022 (v4.4); backward-compatible dual-layer HDR reconstruction is codified by ISO/IEC 21496-1:2025 alongside ITU-R BT.2408's 203-nit diffuse white reference<Cite id="icc-v4-2022" locale="en" /><Cite id="iso-21496-1-gainmap" locale="en" /><Cite id="itu-bt2100-2018" locale="en" />.
+  </p>
+  <Formula
+    id="ch9-gainmap"
+    tex={String.raw`w = \mathrm{clamp}\!\left(\frac{\log_2 H_{\text{disp}} - H_{\text{base}}}{H_{\text{alt}} - H_{\text{base}}},\,0,\,1\right), \qquad I_{\text{HDR}} = (I_{\text{SDR}} + k_{\text{sdr}})\,2^{\,\big[g_{\min}+(g_{\max}-g_{\min})G^{1/\gamma}\big]w} - k_{\text{hdr}}`}
+    label="ISO/IEC 21496-1 headroom-adaptive linear-light Gain Map reconstruction"
+  />
+</Deep>
+</section>
+
+<section id="s-9-4">
+## 9.4 LCD vs. OLED Subpixel Microscope & Blue-Noise Dither
+
+The final micron of the journey takes place on the glowing glass in front of you, governed by two physical mechanisms.
+
+First comes **bit depth and dithering**: across a smooth twilight sky, 8-bit's 256 levels can exceed the eye's ~1% JND threshold, fracturing gradients into ugly contour bands. Ten-bit pipelines quadruple steps to 1024, while injecting high-frequency <Term id="blue-noise-dither" locale="en" /> into 8-bit output pushes quantization error past visual acuity so the eye integrates silky smooth transitions.
+
+Second is the architectural split between **transmissive LCD** and **self-emissive OLED**. **Fig 9.4** below dissects both stacks side by side: an LCD shines a constant white LED backlight through polarizers, twisted liquid crystals, and vertical RGB color filters—even closed shutters leak gray glow (~1000:1 native contrast). By contrast, <Term id="pentile-oled" locale="en" /> lights millions of microscopic organic emitters independently, switching off completely for true zero-emission black (nearly infinite contrast), pairing double-density green subpixels with shared red/blue diamonds and regulating low brightness via PWM dimming. Click the presets to inspect subpixels at 40×:
+
+<Lab id="ch9.display-microscope" locale="en" figure="fig94-subpixel" surfaceKind="cavity" />
+
+<Deep id="deep-9-4-display" title="Deep Dive: Void-and-Cluster Blue Noise, LCD Leakage & OLED PWM" locale="en">
+  <p>
+    Ulichney (1993) introduced void-and-cluster blue-noise masks that push quantization noise into the high-frequency tail of Barten's (1999) Contrast Sensitivity Function; wide-gamut 10/12-bit display primaries follow ITU-R BT.2020-2<Cite id="ulichney-1993-bluenoise" locale="en" /><Cite id="barten-1999-csf" locale="en" /><Cite id="itu-bt2020-2015" locale="en" />.
+  </p>
+  <Formula
+    id="ch9-display-contrast"
+    tex={String.raw`L_{\text{LCD}} = L_{\text{BL}}\big(\varepsilon + (1-\varepsilon)T\big),\quad \text{CR}_{\text{LCD}} = \frac{1}{\varepsilon}, \qquad L_{\text{OLED}}(t) = L_{\text{peak}}\,D\cdot\mathbf{1}_{\{f_{\text{PWM}}t\bmod 1 < d\}}`}
+    label="LCD backlight leakage contrast ceiling and OLED instantaneous PWM emission gate"
+  />
+</Deep>
+</section>
+
+<section id="s-9-5">
+## 9.5 Closing the Photon Loop: Back to Chapter 1
+
+Step back from the 40× microscope to the full glowing screen—you have just traced one of engineering's grandest relay races.
+
+The light leaving your display right now is not the continuous solar spectrum that struck the original scene, but three narrow-band pulses of red (~630 nm), green (~530 nm), and blue (~455 nm) photons. Yet when those photons pass through your pupil and stimulate your foveal L, M, and S cones in the exact ratio evoked by the real world, the <Term id="metamerism" locale="en" /> magic of Chapter 1 comes full circle right at the glass surface!
+
+From natural photons through our <Val ref="shot.focalLength_mm" /> <Val ref="shot.fNumber" /> lens onto the full-frame <Val ref="shot.sensor" /> (<Val ref="shot.pixelPitch_um" /> pitch) <Val ref="shot.bitDepth" /> silicon sensor, across <Val ref="shot.wbK" /> white balance, demosaicing, CCM, HDR+, AgX, DCT, and Gain Map encoding, and back into <Val ref="shot.colorSpace" /> display photons entering your retina—here stands the single Reference Shot that unified all nine chapters:
+
+<ReferenceShotCard locale="en" />
+</section>
