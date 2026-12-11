@@ -1,0 +1,11 @@
+---
+import { resolveValRef } from '../content/loaders';
+
+export interface Props {
+  ref: string;
+}
+
+const { ref } = Astro.props;
+const text = resolveValRef(ref);
+---
+<span class="ptp-val" data-val-ref={ref}>{text}</span>

@@ -1,0 +1,237 @@
+import type { CapabilityTier, LabFrame, LabId, LogFn } from '@ptp/lab-contract';
+import { logEvent } from './log';
+
+export interface SchedulableLab {
+  labId: LabId;
+  root: HTMLElement;
+  needsFrame(): boolean;
+  render(frame: LabFrame): void;
+  isActive(): boolean;
+  onScaleChange?(scale: number): void;
+}
+
+interface Entry {
+  lab: SchedulableLab;
+  dirty: boolean;
+  scale: number;
+  interacting: boolean;
+  settleTimer: ReturnType<typeof setTimeout> | null;
+  frameDurations: number[];
+  fastFrames: number;
+  lastRenderedFrame: number;
+}
+
+const MAX_CANVASES_PER_FRAME = 3;
+const DRS_MIN = 0.5;
+const DRS_MAX = 1.0;
+const POINTER_SETTLE_MS = 200;
+
+function percentile90(samples: readonly number[]): number {
+  if (samples.length === 0) return 0;
+  const sorted = samples.slice().sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9));
+  return sorted[idx]!;
+}
+
+/**
+ * Single global rAF scheduler with:
+ * - Zero idle frames (rAF cancels automatically when no active lab needs a frame or document is hidden)
+ * - Max 3 canvases rendered per frame (prioritizing interacting & closest to viewport center)
+ * - Dynamic Resolution Scaling [0.5, 1.0] + 200 ms pointer-up full-resolution settle pass
+ */
+export class FrameScheduler {
+  private readonly entries = new Map<LabId, Entry>();
+  private readonly targetMs: number;
+  private readonly initialScale: number;
+  private readonly log: LogFn;
+
+  private rafId: number | null = null;
+  private lastNow = 0;
+  private frameCounter = 0;
+
+  constructor(tier: CapabilityTier = 'full', log: LogFn = logEvent) {
+    this.targetMs = tier === 'lite' ? 33.3 : 16.7;
+    this.initialScale = tier === 'lite' ? 0.75 : 1.0;
+    this.log = log;
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.stopLoop();
+        } else {
+          this.ensureLoop();
+        }
+      });
+    }
+  }
+
+  register(lab: SchedulableLab): void {
+    this.entries.set(lab.labId, {
+      lab,
+      dirty: true,
+      scale: this.initialScale,
+      interacting: false,
+      settleTimer: null,
+      frameDurations: [],
+      fastFrames: 0,
+      lastRenderedFrame: 0,
+    });
+    lab.onScaleChange?.(this.initialScale);
+    this.ensureLoop();
+  }
+
+  unregister(labId: LabId): void {
+    const entry = this.entries.get(labId);
+    if (entry?.settleTimer) clearTimeout(entry.settleTimer);
+    this.entries.delete(labId);
+    if (this.entries.size === 0) this.stopLoop();
+  }
+
+  requestFrame(labId: LabId): void {
+    const entry = this.entries.get(labId);
+    if (!entry) return;
+    entry.dirty = true;
+    this.ensureLoop();
+  }
+
+  setInteracting(labId: LabId, active: boolean): void {
+    const entry = this.entries.get(labId);
+    if (!entry) return;
+    entry.interacting = active;
+    if (entry.settleTimer) {
+      clearTimeout(entry.settleTimer);
+      entry.settleTimer = null;
+    }
+    if (!active) {
+      // AGENTS.md §4.3: 200 ms after pointer release, render 1 full-resolution frame
+      entry.settleTimer = setTimeout(() => {
+        entry.settleTimer = null;
+        if (entry.scale < DRS_MAX) {
+          const oldScale = entry.scale;
+          entry.scale = DRS_MAX;
+          entry.lab.onScaleChange?.(entry.scale);
+          this.log({
+            level: 'debug',
+            code: 'DRS_SETTLE',
+            labId,
+            context: { oldScale, newScale: entry.scale },
+          });
+        }
+        this.requestFrame(labId);
+      }, POINTER_SETTLE_MS);
+    }
+  }
+
+  renderNowAll(): void {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    for (const entry of this.entries.values()) {
+      if (!entry.lab.isActive()) continue;
+      entry.dirty = false;
+      entry.lab.render({ now, dt: 0, scale: entry.scale });
+    }
+  }
+
+  private hasPendingWork(): boolean {
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    for (const entry of this.entries.values()) {
+      if (!entry.lab.isActive()) continue;
+      if (entry.dirty || entry.lab.needsFrame()) return true;
+    }
+    return false;
+  }
+
+  private ensureLoop(): void {
+    if (this.rafId !== null) return;
+    if (!this.hasPendingWork()) return;
+    if (typeof requestAnimationFrame === 'undefined') return;
+    this.lastNow = 0;
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = null;
+    this.lastNow = 0;
+  }
+
+  private readonly tick = (now: number): void => {
+    this.rafId = null;
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    const dt = this.lastNow > 0 ? Math.min((now - this.lastNow) / 1000, 0.1) : 1 / 60;
+    const rawDeltaMs = this.lastNow > 0 ? now - this.lastNow : this.targetMs;
+    this.lastNow = now;
+    this.frameCounter += 1;
+
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+    const viewportMid = vh / 2;
+
+    const candidates: { entry: Entry; priority: number }[] = [];
+    for (const entry of this.entries.values()) {
+      if (!entry.lab.isActive()) continue;
+      if (!entry.dirty && !entry.lab.needsFrame()) continue;
+      const rect = entry.lab.root.getBoundingClientRect();
+      const dist = Math.abs((rect.top + rect.bottom) / 2 - viewportMid);
+      const interactionBoost = entry.interacting ? -100_000 : 0;
+      const starvationBoost = (this.frameCounter - entry.lastRenderedFrame) > 2 ? -50_000 : 0;
+      candidates.push({ entry, priority: interactionBoost + starvationBoost + dist });
+    }
+
+    candidates.sort((a, b) => a.priority - b.priority);
+    const chosen = candidates.slice(0, MAX_CANVASES_PER_FRAME);
+
+    for (const { entry } of chosen) {
+      entry.dirty = false;
+      entry.lastRenderedFrame = this.frameCounter;
+      entry.lab.render({ now, dt, scale: entry.scale });
+      this.updateDrs(entry, rawDeltaMs);
+    }
+
+    if (this.hasPendingWork()) {
+      this.rafId = requestAnimationFrame(this.tick);
+    } else {
+      this.lastNow = 0;
+    }
+  };
+
+  private updateDrs(entry: Entry, frameMs: number): void {
+    entry.frameDurations.push(frameMs);
+    if (entry.frameDurations.length > 30) {
+      entry.frameDurations.shift();
+    }
+    if (entry.frameDurations.length === 30) {
+      const p90 = percentile90(entry.frameDurations);
+      if (p90 > this.targetMs && entry.scale > DRS_MIN) {
+        const oldScale = entry.scale;
+        entry.scale = Math.max(DRS_MIN, Number((entry.scale * 0.85).toFixed(3)));
+        entry.fastFrames = 0;
+        entry.frameDurations.length = 0;
+        entry.lab.onScaleChange?.(entry.scale);
+        this.log({
+          level: 'debug',
+          code: 'DRS_ADJUST',
+          labId: entry.lab.labId,
+          context: { p90Ms: Number(p90.toFixed(1)), oldScale, newScale: entry.scale },
+        });
+      } else if (p90 < this.targetMs * 0.7 && entry.scale < DRS_MAX) {
+        entry.fastFrames += 1;
+        if (entry.fastFrames >= 120) {
+          const oldScale = entry.scale;
+          entry.scale = Math.min(DRS_MAX, Number((entry.scale * 1.1).toFixed(3)));
+          entry.fastFrames = 0;
+          entry.lab.onScaleChange?.(entry.scale);
+          this.log({
+            level: 'debug',
+            code: 'DRS_ADJUST',
+            labId: entry.lab.labId,
+            context: { p90Ms: Number(p90.toFixed(1)), oldScale, newScale: entry.scale },
+          });
+        }
+      } else {
+        entry.fastFrames = 0;
+      }
+    }
+  }
+}

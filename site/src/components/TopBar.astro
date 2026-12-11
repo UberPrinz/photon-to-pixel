@@ -1,0 +1,77 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import { getTranslator, mirrorPath, withBase } from '../i18n/index';
+
+export interface Props {
+  locale: Locale;
+  currentNav?: 'atlas' | 'specimen' | 'references' | undefined;
+}
+
+const { locale, currentNav } = Astro.props;
+const t = getTranslator(locale);
+const homeHref = locale === 'en' ? withBase('en/') : withBase('');
+const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('specimen/');
+const refsHref = locale === 'en' ? withBase('en/references/') : withBase('references/');
+const targetLocale: Locale = locale === 'zh' ? 'en' : 'zh';
+const langHref = mirrorPath(Astro.url.pathname, targetLocale);
+---
+<header class="ptp-topbar">
+  <div class="ptp-topbar-inner">
+    <a class="ptp-brand" href={homeHref}>
+      <svg class="ptp-brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.25" opacity="0.55" />
+        <circle cx="12" cy="12" r="4.5" stroke="var(--accent-optical)" stroke-width="1.5" />
+        <line x1="2" y1="12" x2="7.5" y2="12" stroke="var(--accent-signal)" stroke-width="1.2" />
+        <line x1="16.5" y1="12" x2="22" y2="12" stroke="var(--accent-optical)" stroke-width="1.2" />
+        <circle cx="12" cy="12" r="1.4" fill="var(--accent-optical)" />
+      </svg>
+      <span class="ptp-brand-name" data-fit>{t('site.title')}</span>
+      <span class="ptp-brand-sub">PHOTON TO PIXEL</span>
+    </a>
+
+    <nav class="ptp-topbar-nav" aria-label="Primary navigation">
+      <a class="ptp-nav-link" href={homeHref} aria-current={currentNav === 'atlas' ? 'page' : undefined} data-fit>
+        {t('nav.atlas')}
+      </a>
+      <a class="ptp-nav-link" href={specimenHref} aria-current={currentNav === 'specimen' ? 'page' : undefined} data-fit>
+        {t('nav.specimen')}
+      </a>
+      <a class="ptp-nav-link" href={refsHref} aria-current={currentNav === 'references' ? 'page' : undefined} data-fit>
+        {t('nav.references')}
+      </a>
+      <button
+        type="button"
+        class="ptp-btn ptp-btn-ghost"
+        data-theme-toggle
+        data-label-dark={t('nav.themeDark')}
+        data-label-light={t('nav.themeLight')}
+        data-aria-to-light={t('nav.switchToLight')}
+        data-aria-to-dark={t('nav.switchToDark')}
+        aria-label={t('nav.switchToLight')}
+        data-fit
+      >
+        <span class="ptp-theme-dot" aria-hidden="true"></span>
+        <span data-theme-label>{t('nav.themeDark')}</span>
+      </button>
+      <a
+        class="ptp-btn ptp-btn-ghost"
+        href={langHref}
+        data-locale-switch
+        aria-label={t('nav.langSwitchAria')}
+        data-fit
+      >
+        {t('nav.langSwitch')}
+      </a>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .ptp-theme-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-optical);
+    box-shadow: 0 0 0 2px var(--accent-optical-soft);
+  }
+</style>

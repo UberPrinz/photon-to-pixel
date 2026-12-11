@@ -1,0 +1,26 @@
+---
+import katex from 'katex';
+
+export interface Props {
+  id: string;
+  tex: string;
+  label?: string;
+}
+
+const { id, tex, label } = Astro.props;
+const rendered = katex.renderToString(tex, {
+  displayMode: true,
+  output: 'htmlAndMathml',
+  throwOnError: true,
+});
+---
+<figure class="ptp-formula" id={`formula-${id}`} data-formula-id={id}>
+  <div class="ptp-formula-math" set:html={rendered} />
+  {label && <figcaption class="ptp-caption">{label}</figcaption>}
+</figure>
+
+<style>
+  .ptp-formula {
+    margin: 1rem 0 1.25rem;
+  }
+</style>

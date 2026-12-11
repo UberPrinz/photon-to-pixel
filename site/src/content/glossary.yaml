@@ -1,0 +1,30 @@
+# Photon to Pixel · Bilingual Technical Glossary (Seeded, expanded in M2-M4)
+- id: airy-disk
+  zh: 艾里斑
+  en: Airy Disk
+  def_zh: 理想圆形光圈受夫琅禾费衍射在像面形成的中心亮斑，其第一暗环半径 r₁ = 1.22 λ N。
+  def_en: Central bright diffraction disc produced by a circular aperture, with first dark ring radius r₁ = 1.22 λ N.
+
+- id: double-gauss
+  zh: 双高斯镜头
+  en: Double-Gauss Lens
+  def_zh: 对称分布于光圈两侧的 6 片 4 组经典大光圈标准镜头结构，兼具高像质与紧凑口径。
+  def_en: Classic symmetric 6-element 4-group fast standard lens architecture straddling the aperture stop.
+
+- id: rayleigh-criterion
+  zh: 瑞利判据
+  en: Rayleigh Criterion
+  def_zh: 当两个等亮像点中一个艾里斑的中心恰好落在另一个的第一暗环上时，视为刚好可分辨。
+  def_en: Two equally bright point sources are just resolved when the central peak of one Airy disk falls on the first dark ring of the other.
+
+- id: cutoff-frequency
+  zh: 衍射截止频率
+  en: Diffraction Cutoff Frequency
+  def_zh: 非相干圆形光圈传递调制对比度归零的空间频率上限 νc = 1 / (λ N)，单位 lp/mm。
+  def_en: Spatial frequency limit νc = 1 / (λ N) (in lp/mm) beyond which an incoherent circular aperture transmits zero modulation.
+
+- id: photon-energy
+  zh: 单光子能量
+  en: Photon Energy
+  def_zh: 单个光子的量子能量 E = h c / λ，波长越短能量越高（550 nm 绿光约 2.254 eV）。
+  def_en: Quantum energy carried by a single photon, E = h c / λ (about 2.254 eV at 550 nm green light).

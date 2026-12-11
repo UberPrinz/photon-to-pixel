@@ -1,0 +1,125 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadReferences } from '../content/loaders';
+import { getTranslator, withBase } from '../i18n/index';
+
+export interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getTranslator(locale);
+const refs = loadReferences();
+const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('specimen/');
+---
+<BaseLayout
+  title={t('refs.title')}
+  description={t('refs.lead')}
+  locale={locale}
+  fontBundle="references"
+  currentNav="references"
+>
+  <header class="ptp-refs-head">
+    <p class="ptp-kicker">BIBLIOGRAPHY · PRIMARY SOURCES</p>
+    <h1>{t('refs.title')}</h1>
+    <p class="ptp-lead">{t('refs.lead')}</p>
+  </header>
+
+  <ol class="ptp-refs-list">
+    {refs.map((ref, idx) => (
+      <li class="ptp-ref-item" id={`ref-${ref.id}`}>
+        <span class="ptp-ref-num ptp-mono">[{idx + 1}]</span>
+        <div class="ptp-ref-body">
+          <p class="ptp-ref-title">
+            <strong>{ref.authors}</strong> ({ref.year}). <em>{ref.title}</em>. {ref.venue}.
+          </p>
+          <p class="ptp-caption" style="margin:0.25rem 0 0;max-width:none;">
+            {locale === 'en' ? ref.note_en : ref.note_zh}
+          </p>
+          {ref.chapters.length > 0 && (
+            <p class="ptp-ref-links ptp-mono">
+              {t('refs.citedIn')}:
+              {ref.chapters.map((ch) => (
+                ch === 'specimen'
+                  ? <a href={specimenHref}>M0 Specimen</a>
+                  : <span class="ptp-ref-chip">{ch.toUpperCase()}</span>
+              ))}
+            </p>
+          )}
+        </div>
+      </li>
+    ))}
+  </ol>
+</BaseLayout>
+
+<style>
+  .ptp-refs-head {
+    padding-bottom: 1.75rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .ptp-refs-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+  }
+
+  .ptp-ref-item {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 1rem 1.2rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+    scroll-margin-top: calc(var(--topbar-h) + 1rem);
+  }
+
+  .ptp-ref-item:target {
+    border-color: var(--accent-optical);
+    box-shadow: 0 0 0 1px var(--accent-optical);
+  }
+
+  .ptp-ref-num {
+    color: var(--accent-optical);
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  .ptp-ref-title {
+    margin: 0;
+    max-width: none;
+    font-size: 0.96rem;
+    line-height: 1.55;
+  }
+
+  .ptp-ref-links {
+    margin: 0.45rem 0 0;
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .ptp-ref-links a {
+    color: var(--accent-signal);
+    text-decoration: none;
+  }
+
+  .ptp-ref-links a:hover {
+    text-decoration: underline;
+  }
+
+  .ptp-ref-chip {
+    padding: 0.08rem 0.4rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--border-subtle);
+  }
+</style>

@@ -1,0 +1,521 @@
+/* ==========================================================================
+   Photon to Pixel · Base Layout, Lab Frame & Anatomy WCAG Refinements
+   ========================================================================== */
+
+@view-transition {
+  navigation: auto;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+/* Skip link for keyboard accessibility */
+.ptp-skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  padding: 0.65rem 1rem;
+  background: var(--accent-optical);
+  color: var(--text-on-accent);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ptp-skip:focus {
+  left: 0.75rem;
+  top: 0.75rem;
+  border-radius: var(--radius-sm);
+}
+
+/* Top Navigation Bar */
+.ptp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  height: var(--topbar-h);
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ptp-topbar-inner {
+  max-width: var(--container-max);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ptp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.ptp-brand-mark {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.ptp-brand-name {
+  font-family: var(--font-serif-display), 'PTP Noto Serif Fallback', Georgia, serif;
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ptp-brand-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ptp-topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ptp-nav-link {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.ptp-nav-link:hover,
+.ptp-nav-link[aria-current='page'] {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+/* Main Editorial Shell */
+.ptp-main {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 5rem;
+}
+
+.ptp-chapter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 3rem;
+  align-items: start;
+}
+
+.ptp-article {
+  min-width: 0;
+}
+
+/* Lab Instrument Card */
+.ptp-lab {
+  margin: 2.25rem 0 2.75rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.ptp-lab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+}
+
+.ptp-lab-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.ptp-lab-code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent-optical);
+  letter-spacing: 0.08em;
+}
+
+.ptp-lab-title {
+  margin: 0;
+  font-family: var(--font-serif-display), 'PTP Noto Serif Fallback', Georgia, serif;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.ptp-lab-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ptp-lab-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  padding: 0.14rem 0.45rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+}
+
+.ptp-lab-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--surface-cavity);
+  overflow: hidden;
+}
+
+.ptp-lab[data-surface-kind='paper'] .ptp-lab-stage {
+  background: var(--surface-1);
+}
+
+.ptp-lab-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ptp-lab-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.ptp-lab[data-state='dormant'] .ptp-lab-poster,
+.ptp-lab[data-state='fallback'] .ptp-lab-poster {
+  opacity: 1;
+}
+
+.ptp-lab-stage-badge {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  background: rgba(10, 12, 16, 0.76);
+  color: var(--text-on-cavity);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+.ptp-lab[data-surface-kind='paper'] .ptp-lab-stage-badge {
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  border-color: var(--border-hairline);
+}
+
+/* Readouts Strip */
+.ptp-readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  background: var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ptp-readout {
+  background: var(--surface-2);
+  padding: 0.7rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ptp-readout-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ptp-readout-val {
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Controls Panel */
+.ptp-controls {
+  padding: 1rem 1.25rem 1.15rem;
+  display: grid;
+  gap: 0.95rem;
+}
+
+.ptp-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem 1.25rem;
+}
+
+.ptp-control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ptp-control-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ptp-control-label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.ptp-control-value {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--accent-optical);
+  font-variant-numeric: tabular-nums;
+}
+
+.ptp-presets-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ptp-presets-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* Inline Term & Citation */
+.ptp-cite {
+  font-family: var(--font-mono);
+  font-size: 0.72em;
+  vertical-align: super;
+  line-height: 0;
+  margin-left: 0.1em;
+}
+
+.ptp-cite a {
+  color: var(--accent-optical);
+  text-decoration: none;
+  padding: 0 0.14em;
+}
+
+.ptp-cite a:hover {
+  text-decoration: underline;
+}
+
+.ptp-term {
+  border-bottom: 1px dotted var(--accent-signal);
+  cursor: help;
+  text-decoration: none;
+}
+
+.ptp-val {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 0.08em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Anatomy Plate Overrides (AGENTS.md §5.2: corner label >= 12px & AA contrast) */
+.ptp-figure-wrap {
+  margin: 2.25rem 0 2.75rem;
+}
+
+.ptp-figure-wrap .iso-figure {
+  margin: 0;
+}
+
+.ptp-figure-wrap .iso-plate {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  padding: 56px 24px 52px;
+  background: var(--surface-1);
+}
+
+.ptp-figure-wrap .iso-plate-corner {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ptp-figure-wrap .iso-plate-corner[data-corner='fig'],
+.ptp-figure-wrap .iso-plate-corner[data-corner='readout'] {
+  color: var(--text-primary);
+}
+
+.ptp-figure-wrap .iso-legend {
+  margin-top: 0.85rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+/* Anatomy 3-layer WebGL sandwich */
+.ptp-iso-stage {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.ptp-iso-stage > svg,
+.ptp-iso-stage > canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ptp-iso-stage > .ptp-iso-layer {
+  position: absolute;
+  inset: 0;
+  height: 100% !important;
+  pointer-events: none;
+}
+
+html[data-theme='dark'] .ptp-iso-stage > canvas.ptp-iso-gl[data-blend='screen'] {
+  mix-blend-mode: screen;
+}
+
+/* Light theme NEVER uses mix-blend-mode: screen (AGENTS.md §5.3) */
+html[data-theme='light'] .ptp-iso-stage > canvas.ptp-iso-gl {
+  mix-blend-mode: normal;
+}
+
+/* Debug HUD (?debug=1) */
+.ptp-debug-hud {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 9999;
+  width: min(360px, calc(100vw - 24px));
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--accent-optical);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+/* Responsive */
+@media (max-width: 980px) {
+  .ptp-chapter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .ptp-topbar-inner {
+    padding: 0 0.75rem;
+    gap: 0.4rem;
+  }
+
+  .ptp-brand {
+    flex: none;
+  }
+
+  .ptp-brand-name,
+  .ptp-brand-sub {
+    display: none;
+  }
+
+  .ptp-topbar-nav {
+    gap: 0.3rem;
+  }
+
+  .ptp-nav-link {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.42rem;
+  }
+
+  .ptp-topbar-nav .ptp-btn {
+    font-size: 0.72rem;
+    padding: 0.28rem 0.5rem;
+    min-height: 28px;
+  }
+
+  .ptp-main {
+    padding: 1.5rem 0.9rem 3.5rem;
+  }
+
+  .ptp-lab-head,
+  .ptp-controls {
+    padding-left: 0.95rem;
+    padding-right: 0.95rem;
+  }
+
+  .ptp-figure-wrap .iso-plate {
+    padding: 48px 12px 62px;
+  }
+}

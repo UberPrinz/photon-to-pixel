@@ -1,0 +1,17 @@
+{
+  "cover": {
+    "file": "noto-serif-sc-cover.woff2",
+    "uniqueChars": 165,
+    "bytes": 84040
+  },
+  "specimen": {
+    "file": "noto-serif-sc-specimen.woff2",
+    "uniqueChars": 147,
+    "bytes": 75384
+  },
+  "references": {
+    "file": "noto-serif-sc-references.woff2",
+    "uniqueChars": 97,
+    "bytes": 59792
+  }
+}

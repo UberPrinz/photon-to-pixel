@@ -1,0 +1,18 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import { getReferenceById, getReferenceIndex } from '../content/loaders';
+import { withBase } from '../i18n/index';
+
+export interface Props {
+  id: string;
+  locale?: Locale;
+}
+
+const { id, locale = 'zh' } = Astro.props;
+const entry = getReferenceById(id);
+const num = getReferenceIndex(id);
+const href = locale === 'en'
+  ? `${withBase('en/references/')}#ref-${id}`
+  : `${withBase('references/')}#ref-${id}`;
+---
+<sup class="ptp-cite"><a href={href} title={`${entry.authors} (${entry.year}). ${entry.title}`}>[{num}]</a></sup>

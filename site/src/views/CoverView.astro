@@ -1,0 +1,241 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ReferenceShotCard from '../components/ReferenceShotCard.astro';
+import { CHAPTERS } from '../content/chapters';
+import { getTranslator, withBase } from '../i18n/index';
+
+export interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getTranslator(locale);
+const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('specimen/');
+const refsHref = locale === 'en' ? withBase('en/references/') : withBase('references/');
+---
+<BaseLayout
+  title={t('site.title')}
+  description={t('site.tagline')}
+  locale={locale}
+  fontBundle="cover"
+  nextHref={specimenHref}
+  currentNav="atlas"
+>
+  <section class="ptp-hero">
+    <div class="ptp-hero-copy">
+      <p class="ptp-kicker">{t('cover.kicker')}</p>
+      <h1 class="ptp-hero-title">{t('site.title')}</h1>
+      <p class="ptp-hero-sub ptp-serif">{t('site.subtitle')}</p>
+      <p class="ptp-lead">{t('site.tagline')}</p>
+      <div class="ptp-hero-actions">
+        <a class="ptp-btn ptp-btn-primary" href={specimenHref} data-fit>{t('cover.ctaSpecimen')}</a>
+        <a class="ptp-btn" href={refsHref} data-fit>{t('cover.ctaRefs')}</a>
+      </div>
+    </div>
+
+    <div class="ptp-hero-diagram" aria-hidden="true">
+      <svg viewBox="0 0 420 260" fill="none" class="ptp-optic-schematic">
+        <defs>
+          <linearGradient id="ptp-beam" x1="24" y1="130" x2="388" y2="130" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--accent-signal)" stop-opacity="0.7" />
+            <stop offset="52%" stop-color="var(--accent-optical)" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="var(--accent-optical)" stop-opacity="0.35" />
+          </linearGradient>
+        </defs>
+        <rect x="8" y="8" width="404" height="244" rx="10" fill="var(--surface-1)" stroke="var(--border-hairline)" />
+        <!-- Optical Axis -->
+        <line x1="26" y1="130" x2="394" y2="130" stroke="var(--border-control)" stroke-dasharray="3 4" />
+        <!-- Ray Cone -->
+        <polygon points="44,130 162,64 252,78 364,130 252,182 162,196" fill="url(#ptp-beam)" opacity="0.14" />
+        <polyline points="44,130 162,64 252,78 364,130" stroke="var(--accent-optical)" stroke-width="1.3" />
+        <polyline points="44,130 162,196 252,182 364,130" stroke="var(--accent-signal)" stroke-width="1.3" />
+        <!-- Double-Gauss Elements -->
+        <path d="M158 56 C172 95 172 165 158 204 C149 165 149 95 158 56Z" fill="var(--surface-2)" stroke="var(--text-secondary)" stroke-width="1.2" />
+        <path d="M186 68 C196 98 196 162 186 192 C178 162 178 98 186 68Z" fill="var(--surface-2)" stroke="var(--text-secondary)" stroke-width="1.1" />
+        <!-- Aperture Stop -->
+        <line x1="210" y1="48" x2="210" y2="96" stroke="var(--accent-optical)" stroke-width="2.4" />
+        <line x1="210" y1="164" x2="210" y2="212" stroke="var(--accent-optical)" stroke-width="2.4" />
+        <path d="M234 68 C224 98 224 162 234 192 C242 162 242 98 234 68Z" fill="var(--surface-2)" stroke="var(--text-secondary)" stroke-width="1.1" />
+        <path d="M262 56 C248 95 248 165 262 204 C271 165 271 95 262 56Z" fill="var(--surface-2)" stroke="var(--text-secondary)" stroke-width="1.2" />
+        <!-- Source Photon & Sensor Plane -->
+        <circle cx="44" cy="130" r="6" fill="var(--accent-signal)" />
+        <circle cx="44" cy="130" r="14" stroke="var(--accent-signal)" stroke-opacity="0.45" />
+        <rect x="364" y="68" width="8" height="124" rx="2" fill="var(--surface-2)" stroke="var(--accent-optical)" stroke-width="1.4" />
+        <!-- Micro Scale Ticks -->
+        <text x="26" y="34" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="11">50 mm f/2 DOUBLE-GAUSS</text>
+        <text x="292" y="34" fill="var(--accent-optical)" font-family="var(--font-mono)" font-size="11">36 × 24 mm CMOS</text>
+        <text x="26" y="236" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="11">λ = 550 nm · 2.254 eV</text>
+        <text x="292" y="236" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="11">r₁ = 1.34 µm</text>
+      </svg>
+    </div>
+  </section>
+
+  <div class="ptp-section-gap">
+    <ReferenceShotCard locale={locale} />
+  </div>
+
+  <section class="ptp-atlas-section" aria-labelledby="atlas-heading">
+    <div class="ptp-atlas-head">
+      <h2 id="atlas-heading" style="margin-top:0;border:none;padding:0;">{t('cover.atlasTitle')}</h2>
+      <p class="ptp-caption" style="max-width:64ch;margin:0.4rem 0 0;">{t('cover.atlasDesc')}</p>
+    </div>
+
+    <ol class="ptp-atlas-grid">
+      {CHAPTERS.map((ch) => (
+        <li class="ptp-chapter-card">
+          <div class="ptp-chapter-card-top">
+            <span class="ptp-chapter-num ptp-mono">CH.{ch.code}</span>
+            <span class="ptp-lab-pill">{ch.labsCount} LABS{ch.figures.length ? ` · ${ch.figures.length} ISO` : ''}</span>
+          </div>
+          <h3 class="ptp-chapter-card-title">{t(ch.titleKey)}</h3>
+          <p class="ptp-chapter-card-sub">{t(ch.subKey)}</p>
+          <div class="ptp-chapter-card-foot">
+            <span class="ptp-mono ptp-chapter-status">{t('cover.statusPlanned')}</span>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+</BaseLayout>
+
+<style>
+  .ptp-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+    gap: 2.5rem;
+    align-items: center;
+    padding: 1.5rem 0 2.75rem;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .ptp-hero-copy .ptp-kicker {
+    margin: 0 0 0.75rem;
+  }
+
+  .ptp-hero-title {
+    margin: 0 0 0.35rem;
+  }
+
+  .ptp-hero-sub {
+    margin: 0 0 1.15rem;
+    font-size: clamp(1.1rem, 1.8vw, 1.38rem);
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .ptp-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.6rem;
+  }
+
+  .ptp-btn-primary {
+    border-color: var(--accent-optical);
+    background: var(--accent-optical);
+    color: var(--text-on-accent);
+    font-weight: 600;
+    text-decoration: none;
+    padding: 0.55rem 1.05rem;
+  }
+
+  .ptp-btn-primary:hover {
+    background: var(--accent-optical-hover);
+    border-color: var(--accent-optical-hover);
+    color: var(--text-on-accent);
+  }
+
+  .ptp-hero-actions a.ptp-btn {
+    text-decoration: none;
+    padding: 0.55rem 1.05rem;
+  }
+
+  .ptp-optic-schematic {
+    width: 100%;
+    height: auto;
+  }
+
+  .ptp-section-gap {
+    margin: 2.5rem 0 3.25rem;
+  }
+
+  .ptp-atlas-head {
+    margin-bottom: 1.5rem;
+  }
+
+  .ptp-atlas-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .ptp-chapter-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 1.15rem 1.2rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+    box-shadow: var(--shadow-card);
+  }
+
+  .ptp-chapter-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .ptp-chapter-num {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent-optical);
+    letter-spacing: 0.08em;
+  }
+
+  .ptp-chapter-card-title {
+    margin: 0.2rem 0 0;
+    font-size: 1.08rem;
+    line-height: 1.35;
+  }
+
+  .ptp-chapter-card-sub {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    flex: 1;
+  }
+
+  .ptp-chapter-card-foot {
+    padding-top: 0.65rem;
+    margin-top: 0.35rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .ptp-chapter-status {
+    font-size: 0.72rem;
+    color: var(--text-tertiary);
+    letter-spacing: 0.04em;
+  }
+
+  @media (max-width: 960px) {
+    .ptp-hero {
+      grid-template-columns: 1fr;
+    }
+    .ptp-atlas-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    .ptp-atlas-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

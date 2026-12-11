@@ -1,0 +1,34 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import { getTranslator } from '../i18n/index';
+
+export interface Props {
+  id: string;
+  title: string;
+  locale: Locale;
+}
+
+const { id, title, locale } = Astro.props;
+const t = getTranslator(locale);
+---
+<details class="ptp-deep" id={id} data-deep-block>
+  <summary>
+    <span class="ptp-deep-left">
+      <span class="ptp-deep-badge">{t('deep.badge')}</span>
+      <span>{title}</span>
+    </span>
+    <span class="ptp-deep-chevron" aria-hidden="true">▸</span>
+  </summary>
+  <div class="ptp-deep-body">
+    <slot />
+  </div>
+</details>
+
+<style>
+  .ptp-deep-left {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+</style>
