@@ -1,1 +1,126 @@
-[]
+- id: '2.1.1'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.1.1
+  fn: optics/pinhole#rayleighPinholeDiameter_mm
+  inputs: { imageDistance_mm: 50, wavelength_nm: 550 }
+  reported: { lossVsF2_stops: 12.6, exposureRatioVsF2: 6300 }
+  expected: { rayleigh_mm: 0.3151, rayleighF: 158.7, petzval_mm: 0.2345, petzvalF: 213.2 }
+  tol_rel: 1e-4
+
+- id: '2.1.3'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.1.3
+  fn: optics/raytrace#paraxialLens
+  inputs: { radii_mm: [50, -50], thickness_mm: 8, index: 1.51680, wavelength_nm: 587.5618 }
+  expected: { EFL_mm: 49.7301, BFL_mm: 47.0191, FFL_mm: 47.0191, H1_mm: 2.7110, H2FromRear_mm: -2.7110 }
+  tol_abs: 1e-3
+
+- id: '2.2.4'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.2.3–2.2.4
+  fn: optics/doubleGauss#doubleGaussParaxial
+  inputs:
+    wavelengths_nm: [486.1327, 587.5618, 656.2725] # F, d, C
+    heights_mm: [0.001, 5, 8, 10, 12]
+    field_deg: [0, 10, 14, 20]
+    pupilHeights_mm: [-10, 0, 10]
+  expected:
+    # EFL, BFL, image z, Petzval sum
+    cardinal:
+      - [51.1650, 36.7445, 68.7845, 0.002754]
+      - [51.2031, 36.7848, 68.8248, 0.002971]
+      - [51.2533, 36.8392, 68.8792, 0.003055]
+    dLine:
+      FFL_mm: 28.1437
+      H1_mm: 23.0594
+      H2_mm: 17.6217
+      entranceZ_mm: 19.9473
+      entranceMagnification: 1.4507
+      entranceDiameter_mm: 24.8064
+      exitZ_mm: 14.3083
+      exitMagnification: 1.5445
+      exitDiameter_mm: 26.4117
+      fNumber: 2.064
+      petzvalRadius_mm: -336.5
+    axialColor_mm: 0.0947
+    nominal: [50.3582, 36.1059]
+    baker: [49.9980, 31.5693]
+    axial:
+      - [36.7848, 0.0000]
+      - [36.7776, -0.0072]
+      - [36.8292, 0.0444]
+      - [36.9551, 0.1703]
+      - [37.2252, 0.4404]
+    field:
+      - { imageY_mm: [-0.0338, 0.0000, 0.0338], clippedAt: [0, 0, 0], idealY_mm: 0, distortion_pct: 0 }
+      - { imageY_mm: [null, 9.0095, null], clippedAt: [1, 0, 11], idealY_mm: 9.0285, distortion_pct: -0.211 }
+      - { imageY_mm: [null, 12.7101, null], clippedAt: [1, 0, 9], idealY_mm: 12.7664, distortion_pct: -0.441 }
+      - { imageY_mm: [null, 18.4439, null], clippedAt: [1, 0, 8], idealY_mm: 18.6364, distortion_pct: -1.033 }
+  # Heights at the aperture hit were reported to two decimal places.
+  reported:
+    clippedHeights_mm: [[12.99, 10.04], [14.08, 10.14], [15.63, 10.74]]
+  tol_abs: 1e-3
+  tol_rel: 5e-4
+
+- id: '2.3.2'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.3.2
+  fn: optics/seidel#secondarySpectrum_mm
+  inputs: { f_mm: 50, crown_Vd: [64.17, 95.00], crown_PgF: [0.5349, 0.5387], flint_Vd: 36.43, flint_PgF: 0.5881 }
+  # Python evaluation of the printed Abbe/partial-dispersion formula.
+  reported: { componentFocalLengths_mm: [21.613, -38.067], residual_mm: [0.0958, 0.0422] }
+  expected: { componentFocalLengths_mm: [21.614462, -38.073017], residual_mm: [0.09589041, 0.04217176] }
+  tol_abs: 1e-6
+
+- id: '2.4.1'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.4.1
+  fn: optics/doubleGauss#naturalVignetting
+  inputs: { angles_deg: [10, 20, 23.36, 30, 42] }
+  expected:
+    relative_pct: [94.06, 77.97, 71.03, 56.25, 30.50]
+    relative_EV: [-0.09, -0.36, -0.49, -0.83, -1.71]
+  tol_abs: 0.005
+
+- id: '2.4.2'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.4.2–2.4.3
+  fn: optics/thinFilm#thinFilm
+  inputs:
+    wavelengths_nm: [400, 450, 500, 550, 600, 650, 700]
+    designWavelength_nm: 550
+    substrateIndex: 1.51680
+    interfaceCounts: [8, 12, 20]
+    broadbandR: 0.002
+  # The source's system-throughput numbers use coarser approximations. The
+  # expected rows use the coating at 550 nm and the exact stated power law.
+  reported:
+    throughput_pct: [[70.8, 90.3, 98.4], [59.6, 85.8, 97.6], [42.2, 77.5, 96.1]]
+  expected:
+    reflectance_pct:
+      - [4.216, 2.208, 4.200]
+      - [4.216, 1.636, 0.275]
+      - [4.216, 1.357, 0.042]
+      - [4.216, 1.284, 0.088]
+      - [4.216, 1.335, 0.053]
+      - [4.216, 1.456, 0.036]
+      - [4.216, 1.612, 0.221]
+    throughput_pct: [[70.848, 90.181, 98.411], [59.634, 85.640, 97.626], [42.249, 77.231, 96.075]]
+  tol_abs: 0.001
+
+- id: '2.5.3'
+  source: docs/research/01_light_hvs_and_lens_optics.md §2.5.3
+  fn: optics/diffractionMtf#diffractionMtf
+  inputs: { wavelength_nm: 550, fNumbers: [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22], frequencies_lp_mm: [10, 30, 40] }
+  # The assertion uses the first J1 zero and exact wavelength conversion.
+  reported:
+    radius_um: [0.94, 1.34, 1.88, 2.68, 3.76, 5.37, 7.38, 10.74, 14.76]
+    cutoff_lp_mm: [1298.7, 909.1, 649.4, 454.5, 324.7, 227.3, 165.3, 113.6, 82.6]
+  expected:
+    radius_um: [0.93915, 1.34164, 1.87829, 2.68327, 3.75658, 5.36655, 7.37900, 10.73310, 14.75801]
+    cutoff_lp_mm: [1298.7013, 909.0909, 649.3506, 454.5455, 324.6753, 227.2727, 165.2893, 113.6364, 82.6446]
+    MTF:
+      - [0.990, 0.971, 0.961]
+      - [0.986, 0.958, 0.944]
+      - [0.980, 0.941, 0.922]
+      - [0.972, 0.916, 0.888]
+      - [0.961, 0.883, 0.844]
+      - [0.944, 0.832, 0.777]
+      - [0.923, 0.770, 0.695]
+      - [0.888, 0.668, 0.561]
+      - [0.846, 0.548, 0.409]
+  tol_abs: 0.0005
