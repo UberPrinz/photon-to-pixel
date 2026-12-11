@@ -1,0 +1,103 @@
+---
+slug: ch03-aperture-af-is
+chapter: 3
+kicker: 'CHAPTER 03 · APERTURE, AUTOFOCUS & 5-AXIS IBIS'
+title: '第 3 章：光圈、自动对焦与五轴防抖'
+lead: '穿过玻璃的光束还不能直接拍出清晰的照片——它必须经过多片金属光圈的精雕裁剪、毫秒级自动对焦的精确合焦，以及抵抗人手微震的五轴电磁悬浮稳像。本章用三座精密机械解剖图解，带你亲手操控镜头与机身的机电心脏。'
+toc:
+  - { id: 's-3-1', code: '3.1', label: '虹膜光圈：为什么 9 片叶片出 18 道星芒？' }
+  - { id: 's-3-2', code: '3.2', label: '双眼视差 vs 盲人爬山：PDAF 与 CDAF' }
+  - { id: 's-3-3', code: '3.3', label: '五轴磁浮 IBIS：长焦怕歪，微距怕晃' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-3-1">
+## 3.1 虹膜光圈：为什么 9 片叶片出 18 道星芒？
+
+拧动镜身光圈环时，你其实在驱动一套像瑞士钟表般精巧的联动机构：多片月牙形薄钢片一端锚在固定枢轴上，另一端插进旋转凸轮槽，同步向中心收合围成多边形通光孔。
+
+这里藏着夜景摄影最迷人的魔术：**为什么 8 片光圈拍路灯出 8 道星芒，而 9 片光圈却突然翻倍变成 18 道？**把每条笔直的叶片边缘想象成一把光剑发射器——光波撞上直边时，会沿着垂直于直边的**正反两个方向各甩出一道衍射光针**。偶数边（8 片）每条边对面都有一条严格平行的兄弟边，两路光针迎面重合，只剩 8 道；而奇数边（9 片）找不到任何平行对边，9 对光针全部错开，瞬间绽放出 18 道绚丽星芒！
+
+同时，焦外点光源化成的 <Term id="bokeh" locale="zh" /> 也有鲜明脾气：欠校正球差把能量留在光斑中央、边缘柔顺化开（奶油焦外）；过校正球差却把光线堆到圆环外缘，形成边缘锐利的“泡泡散景”。试着切换下方 9 片/8 片与球差预设，观察右侧实时二维 FFT 衍射星芒与散景光斑：
+
+<Lab id="ch3.iris-bokeh" locale="zh" figure="fig31-iris" surfaceKind="paper" />
+
+<Deep id="deep-3-1-aperture" title="展开：T 数、弥散圆、超焦距与精确景深公式" locale="zh">
+  <p>
+    几何 F 数仅衡量入瞳直径与焦距之比，电影镜头还会进一步计入镜组总透光率标定真实通光 <Term id="t-stop" locale="zh" />。结合标准观片距离下人眼可分辨的 <Term id="circle-of-confusion" locale="zh" />（35 mm 全画幅通常取 0.029–0.030 mm），即可严格导出 <Term id="hyperfocal-distance" locale="zh" /> 与景深前后界<Cite id="ray-2002" locale="zh" /><Cite id="goodman-2017" locale="zh" />。
+  </p>
+  <Formula
+    id="ch3-tstop-dof"
+    tex={String.raw`T = \frac{N}{\sqrt{\tau}}, \qquad H = \frac{f^2}{Nc} + f, \qquad D_n = \frac{s(H-f)}{H+s-2f},\quad D_f = \frac{s(H-f)}{H-s}`}
+    label="真实通光 T 数、超焦距与薄透镜景深近远界"
+  />
+  <Formula
+    id="ch3-starburst"
+    tex={String.raw`N_{\text{spikes}}(n) = \begin{cases} n, & n\text{ 为偶数} \\ 2n, & n\text{ 为奇数} \end{cases}, \qquad b(s') = \frac{f^2}{N(s-f)}\cdot\frac{|s'-s|}{s'}`}
+    label="奇偶叶片星芒道数规律与离焦弥散斑几何直径"
+  />
+</Deep>
+</section>
+
+<section id="s-3-2">
+## 3.2 双眼视差 vs 盲人爬山：PDAF 与 CDAF
+
+相机按下半快门的 0.05 秒内，是怎么知道该把沉重的对焦镜组往前推、还是往后拉、并且精确推几毫米的？人类发明了两种截然不同的智慧：
+
+- **<Term id="pdaf" locale="zh" /> 像用双眼看世界**：现代全像素双核（Dual-Pixel CMOS AF）把每一颗微透镜下的硅光电二极管一刀劈成左眼（PD-A）与右眼（PD-B）。合焦时，左右两路光锥恰好在硅片表面重合成一个点；一旦焦前或焦后失焦，两幅子图像立刻向相反方向错开。相机只需量出偏移的方向和像素数，**一步就能算出马达要走多远**，快准狠绝不犹豫！
+- **<Term id="cdaf" locale="zh" /> 像闭上一只眼摸黑找焦**：它只盯着画面边缘有多锐利，却根本不知道自己偏前还是偏后，只能先挪一步试试、甚至**故意越过最清晰的山顶确认变糊后再退回来**——暗光噪点大时反复来回试探，就是大家深恶痛绝的“拉风箱”。
+
+拖动下方离焦量 Δz，看着 Fig 3.2 晶圆剖面里的左右双色光锥在微透镜下实时交叉，或点击“CDAF 爬山过冲拉风箱”观看两轮演示：
+
+<Lab id="ch3.pdaf-cdaf" locale="zh" figure="fig32-pdaf" isoGl={true} surfaceKind="paper" />
+
+<Deep id="deep-3-2-af" title="展开：PDAF 视差几何方程、SAD 互相关与 Tenengrad 焦点评价" locale="zh">
+  <p>
+    以等效对焦基线光圈数 N_AF 定义出射瞳左右子光瞳基线，横向视差位移与轴向离焦呈严格线性比例，并通过绝对差值和（SAD）亚像素抛物线拟合锁定偏移<Cite id="canon-dpaf-2013" locale="zh" /><Cite id="nakamura-2005" locale="zh" />；CDAF 爬山则常用抗噪性与单峰锐度俱佳的 Tenengrad（Sobel 梯度能量）算子<Cite id="pertuz-2013" locale="zh" />。
+  </p>
+  <Formula
+    id="ch3-pdaf-sad"
+    tex={String.raw`\Delta x = \Delta z\cdot\frac{B}{d_{\text{XP}}} = \frac{\Delta z}{N_{\text{AF}}}, \qquad \Delta x^* = \arg\min_{\delta}\sum_x \left|I_L(x) - I_R(x+\delta)\right|`}
+    label="PDAF 离焦视差公式与左右子像 SAD 相位匹配"
+  />
+  <Formula
+    id="ch3-cdaf-tenengrad"
+    tex={String.raw`F_{\text{Tenengrad}} = \sum_{x,y}\left[(S_x * I)^2 + (S_y * I)^2\right]`}
+    label="CDAF Tenengrad 二维 Sobel 梯度锐度评价函数"
+  />
+</Deep>
+</section>
+
+<section id="s-3-3">
+## 3.3 五轴磁浮 IBIS：长焦怕歪，微距怕晃
+
+即使焦点分毫不差，你双手每秒 2–8 次的生理微震颤依然会把画面抹成糊片。更奇妙的是，**不同焦段怕的竟然不是同一种抖动**：
+
+- 端着 **200 mm 长焦** 时，手腕哪怕歪了区区 **0.15°**（不到一根针尖的摆幅），像面上的光斑就会狂飙出超过 **120 颗像素** 的长拖影；
+- 趴在花丛拍 **1:1 微距** 时，角度晃动几乎无伤大雅，可身体前后左右平移区区 **0.5 mm**，传感器上的画面就直接位移 **0.5 mm（116 颗像素）**！
+
+镜头防抖（OIS）只能抵消俯仰与偏航 2 个角度轴；唯有机身 <Term id="ibis" locale="zh" /> 把整块 <Val ref="shot.sensor" /> 传感器托在三颗精密陶瓷滚珠与四组音圈永磁铁之间，靠每秒数千次采样的 MEMS 陀螺仪实时反向悬空补偿全部五个自由度。在下方切换“200 mm 长焦抖动”、“1:1 微距平移”与“开启 5 档 CIPA IBIS”，亲手体验磁浮载台如何把拖影瞬间定格如刀刻：
+
+<Lab id="ch3.ibis-stage" locale="zh" figure="fig33-ibis" surfaceKind="paper" />
+
+<Deep id="deep-3-3-ibis" title="展开：五轴抖动像面投影模型与 CIPA DC-011 国际防抖档数" locale="zh">
+  <p>
+    角度抖动（俯仰 Pitch / 偏航 Yaw）引起的像面位移与焦距成正比，平移抖动（Shift-X / Y）与放大倍率 m 成正比，滚转抖动（Roll）则与像高半径成正比<Cite id="nakamura-2005" locale="zh" />；相机标称的“5 档 / 8 档防抖”严格按 CIPA DC-011 标准振动台实测安全快门比值取以 2 为底的对数定义<Cite id="cipa-dc011-2015" locale="zh" />。
+  </p>
+  <Formula
+    id="ch3-five-axis"
+    tex={String.raw`\Delta y_{\text{rot}} = f(1+m)\tan(\Delta\theta_x), \qquad \Delta y_{\text{trans}} = m\cdot\Delta Y, \qquad \Delta s_{\text{roll}} = r\cdot\Delta\theta_z`}
+    label="长焦角度抖动、微距平移抖动与滚转弧长像面位移"
+  />
+  <Formula
+    id="ch3-cipa"
+    tex={String.raw`S_{\text{CIPA}} = \log_2\!\left(\frac{t_{\text{on}}}{t_{\text{off}}}\right)\;\text{[stops]}, \qquad t_{\text{on}} = t_{\text{off}}\cdot 2^{S_{\text{CIPA}}}`}
+    label="CIPA DC-011 防抖档数与安全快门延长倍数"
+  />
+</Deep>
+</section>

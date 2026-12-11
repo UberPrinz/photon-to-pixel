@@ -16,12 +16,27 @@ import type {
   TextureHandle,
   ThemeBlock,
 } from '@ptp/lab-contract';
-import { shaderKernels } from '@ptp/shader-kernels';
 import themeUboGlsl from '../gl/theme-ubo.glsl?raw';
 import inkGlsl from '../gl/ink.glsl?raw';
 import { GLSL_ISO } from '../../../vendor/anatomy-kit/kit/gl.mjs';
 import { getThemeBlock, packThemeBlockStd140 } from './theme-block';
 import { logEvent } from './log';
+
+type ShaderKernelCollection = typeof import('@ptp/shader-kernels').shaderKernels;
+let cachedShaderKernels: ShaderKernelCollection | null = null;
+let shaderKernelPromise: Promise<ShaderKernelCollection> | null = null;
+
+/** Lazily loads @ptp/shader-kernels so entry shell JS never bundles physics/GLSL tables upfront. */
+export async function ensureShaderKernels(): Promise<void> {
+  if (cachedShaderKernels) return;
+  if (!shaderKernelPromise) {
+    shaderKernelPromise = import('@ptp/shader-kernels').then((m) => {
+      cachedShaderKernels = m.shaderKernels;
+      return m.shaderKernels;
+    });
+  }
+  await shaderKernelPromise;
+}
 
 export class GpuError extends Error {
   readonly code: 'SHADER_COMPILE' | 'CONTEXT_UNAVAILABLE' | 'BUDGET_EXCEEDED';
@@ -97,11 +112,20 @@ const MAX_HOST_DIM = 4096;
 const GLSL_ISO_ES3 = GLSL_ISO.replace(/^\s*precision\s+\w+\s+float\s*;\s*/m, '');
 
 function resolveKernelLib(id: string): string {
+  const kernels = cachedShaderKernels;
+  if (!kernels) return '';
+  if (id === 'optics' || id === 'camera' || id === 'isp' || id === 'display') {
+    const group = kernels[id];
+    return Object.values(group)
+      .map((spec) => spec?.glsl ?? '')
+      .filter(Boolean)
+      .join('\n');
+  }
   const flat: Record<string, { glsl?: string } | undefined> = {
-    ...shaderKernels.optics,
-    ...shaderKernels.camera,
-    ...shaderKernels.isp,
-    ...shaderKernels.display,
+    ...kernels.optics,
+    ...kernels.camera,
+    ...kernels.isp,
+    ...kernels.display,
   };
   const spec = flat[id];
   return spec?.glsl ?? '';

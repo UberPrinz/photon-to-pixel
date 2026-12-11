@@ -2,10 +2,6 @@
    Photon to Pixel · Base Layout, Lab Frame & Anatomy WCAG Refinements
    ========================================================================== */
 
-@view-transition {
-  navigation: auto;
-}
-
 *,
 *::before,
 *::after {
@@ -216,10 +212,97 @@ canvas {
   background: var(--surface-1);
 }
 
-.ptp-lab-stage canvas {
+.ptp-lab-stage--split {
+  aspect-ratio: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1px;
+  background: var(--border-subtle);
+}
+
+.ptp-lab-stage--iso {
+  aspect-ratio: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 1px;
+  background: var(--border-subtle);
+}
+
+.ptp-lab-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 290px;
+  background: var(--surface-cavity);
+  overflow: hidden;
+}
+
+.ptp-lab-pane--paper,
+.ptp-lab[data-surface-kind='paper'] .ptp-lab-pane--gl,
+.ptp-lab-pane--c2d,
+.ptp-lab-pane--iso {
+  background: var(--surface-1);
+}
+
+.ptp-lab-pane--iso {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 0.65rem;
+}
+
+.ptp-lab-pane--iso .ptp-iso-stage {
+  width: 100%;
+}
+
+.ptp-lab-stage canvas,
+.ptp-lab-pane > canvas {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+.ptp-lab-pane-label {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.65rem;
+  z-index: 3;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.14rem 0.48rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-hairline);
+  pointer-events: none;
+}
+
+.ptp-lab-pane--gl:not(.ptp-lab-pane--paper) .ptp-lab-pane-label {
+  background: rgba(10, 12, 16, 0.76);
+  color: var(--text-on-cavity);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.ptp-lab[data-surface-kind='paper'] .ptp-lab-pane--gl .ptp-lab-pane-label {
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  border-color: var(--border-hairline);
+}
+
+@media (max-width: 820px) {
+  .ptp-lab-stage--split,
+  .ptp-lab-stage--iso {
+    grid-template-columns: 1fr;
+  }
+  .ptp-lab-pane {
+    min-height: 240px;
+    aspect-ratio: 16 / 10;
+  }
+  .ptp-lab-pane--iso {
+    aspect-ratio: auto;
+    min-height: 210px;
+  }
 }
 
 .ptp-lab-poster {
@@ -238,24 +321,35 @@ canvas {
   opacity: 1;
 }
 
-.ptp-lab-stage-badge {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: var(--radius-sm);
+.ptp-lab-status-pill {
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  background: rgba(10, 12, 16, 0.76);
-  color: var(--text-on-cavity);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  pointer-events: none;
-}
-
-.ptp-lab[data-surface-kind='paper'] .ptp-lab-stage-badge {
+  font-size: 0.68rem;
   background: var(--surface-2);
   color: var(--text-secondary);
-  border-color: var(--border-hairline);
+  border: 1px solid var(--border-hairline);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .ptp-topbar-inner {
+    padding: 0 0.75rem;
+    gap: 0.4rem;
+  }
+  .ptp-topbar-nav {
+    gap: 0.3rem;
+  }
+  .ptp-nav-link {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.45rem;
+  }
+  .ptp-nav-link--start {
+    display: none;
+  }
+  .ptp-lab-status-pill {
+    display: none;
+  }
 }
 
 /* Readouts Strip */

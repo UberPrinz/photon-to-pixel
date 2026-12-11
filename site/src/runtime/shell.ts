@@ -1,5 +1,4 @@
 import type { Locale, ThemeMode } from '@ptp/lab-contract';
-import { REFERENCE_SHOT, sanitizeReferenceShot } from '@ptp/physics';
 import { getGpuHub } from './gpu-hub';
 import { initLabRuntime, type LabRuntimeController } from './lab-runtime';
 import { installDebugApi, logEvent, markPtpReady } from './log';
@@ -47,10 +46,11 @@ function findNearestAnchorId(): string {
   return bestId;
 }
 
-function applyReferenceShotOverrides(): void {
+async function applyReferenceShotOverrides(): Promise<void> {
   try {
     const raw = localStorage.getItem(CHAIN_KEY);
     if (!raw) return;
+    const { REFERENCE_SHOT, sanitizeReferenceShot } = await import('@ptp/physics');
     const parsed: unknown = JSON.parse(raw);
     const overrides = sanitizeReferenceShot(parsed);
     const merged = { ...REFERENCE_SHOT, ...overrides };
@@ -72,6 +72,15 @@ function applyReferenceShotOverrides(): void {
   }
 }
 
+function syncPosterThemes(theme: ThemeMode): void {
+  for (const img of document.querySelectorAll<HTMLImageElement>('.ptp-lab-poster')) {
+    const nextSrc = theme === 'light' ? img.dataset.posterLight : img.dataset.posterDark;
+    if (nextSrc && img.getAttribute('src') !== nextSrc) {
+      img.setAttribute('src', nextSrc);
+    }
+  }
+}
+
 export function initShell(): void {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
@@ -81,11 +90,12 @@ export function initShell(): void {
   const themeBtn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
   updateThemeButton(themeBtn, theme);
 
-  // Sync light/dark class on anatomy root
+  // Sync light/dark class on anatomy root and theme-matched fallback posters
   document.body.dataset.theme = theme;
+  syncPosterThemes(theme);
 
   // Apply persisted reference shot overrides safely
-  applyReferenceShotOverrides();
+  void applyReferenceShotOverrides();
 
   // Initialize lab runtime and debug hook
   runtimeController = initLabRuntime(locale, theme);
@@ -99,6 +109,7 @@ export function initShell(): void {
       document.documentElement.dataset.theme = next;
       document.body.dataset.theme = next;
       updateThemeButton(themeBtn, next);
+      syncPosterThemes(next);
 
       runtimeController?.setTheme(next);
       window.dispatchEvent(new CustomEvent('ptp:themechange', { detail: { theme: next } }));

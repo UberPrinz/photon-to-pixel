@@ -1,7 +1,10 @@
 import type { LabContext, LabFrame, LabView, ThemeMode } from '@ptp/lab-contract';
+import { optics } from '@ptp/physics';
 import { getGpuHub } from '../../runtime/gpu-hub';
+import { createHiDpiCanvas2D, type HiDpiCanvas2D } from '../../runtime/canvas2d';
+import { getPlotPalette } from '../shared/plot-theme';
 import type { I18nKey } from '../../i18n/zh';
-import type { SpecimenAiryParams, SpecimenAiryReadouts } from './manifest';
+import type { AiryMtfParams, AiryMtfReadouts } from './manifest';
 
 const VERTEX_SHADER = `
 layout(location = 0) in vec2 aPos;
@@ -12,6 +15,7 @@ void main() {
 }
 `;
 
+// Uses @ptp/shader-kernels ptp_airy_intensity & ptp_wavelength_to_xyz_wyman directly!
 const FRAGMENT_SHADER = `
 in vec2 vUv;
 out vec4 fragColor;
@@ -19,118 +23,70 @@ out vec4 fragColor;
 uniform vec2 uRes;
 uniform float uWavelength;
 uniform float uFNumber;
-uniform float uGain;
+uniform float uPitchUm;
 uniform float uPair;
 
-// Smooth spectral wavelength (nm) -> linear RGB approximation (Bruton / Wyman style)
 vec3 spectralLinearRgb(float nm) {
-  float t = clamp((nm - 380.0) / 320.0, 0.0, 1.0);
-  float r = smoothstep(0.45, 0.68, t) + 0.28 * (1.0 - smoothstep(0.0, 0.22, t));
-  float g = smoothstep(0.14, 0.42, t) * (1.0 - smoothstep(0.68, 0.94, t));
-  float b = (1.0 - smoothstep(0.28, 0.55, t)) * smoothstep(0.0, 0.12, t);
-  vec3 c = max(vec3(r, g, b), vec3(0.02));
-  return pow(c, vec3(2.2));
+  vec3 xyz = ptp_wavelength_to_xyz_wyman(nm);
+  mat3 M = mat3(
+     3.24096994, -0.96924364,  0.05563008,
+    -1.53738318,  1.87596750, -0.20397696,
+    -0.49861076,  0.04155506,  1.05697151
+  );
+  vec3 rgb = max(M * xyz, vec3(0.01));
+  float mx = max(max(rgb.r, rgb.g), max(rgb.b, 1e-4));
+  return rgb / mx;
 }
 
-// High-accuracy J1(x)/x approximation for Airy pattern I(x) = [2*J1(x)/x]^2
-float besselJ1OverX(float x) {
-  float ax = abs(x);
-  if (ax < 3.0) {
-    float y = (ax / 3.0);
-    float y2 = y * y;
-    return 0.5
-      - 0.56249985 * y2
-      + 0.21093573 * y2 * y2
-      - 0.03954289 * y2 * y2 * y2
-      + 0.00443319 * pow(y2, 4.0)
-      - 0.00031761 * pow(y2, 5.0)
-      + 0.00001109 * pow(y2, 6.0);
-  }
-  float z = 3.0 / ax;
-  float z2 = z * z;
-  float f1 = 0.79788456 + 0.00000156 * z + 0.01659667 * z2
-           + 0.00017105 * z2 * z - 0.00249511 * z2 * z2
-           + 0.00113653 * z2 * z2 * z - 0.00020033 * pow(z2, 3.0);
-  float theta1 = ax - 2.35619449 + 0.12499612 * z + 0.00005650 * z2
-               - 0.00637879 * z2 * z + 0.00074348 * z2 * z2
-               + 0.00079824 * z2 * z2 * z - 0.00029166 * pow(z2, 3.0);
-  return (f1 * cos(theta1)) / pow(ax, 1.5);
-}
-
-float airyIntensity(vec2 p_um, float r1_um) {
-  float r = length(p_um);
-  // First zero of J1(x) is at x = 3.83170597
-  float x = 3.83170597 * (r / max(r1_um, 0.2));
-  float a = 2.0 * besselJ1OverX(x);
-  return a * a;
+float airyAt(vec2 p_um, float lambda_nm, float N) {
+  float phase = 3.141592653589793 * length(p_um) * 1000.0 / max(lambda_nm * N, 1.0);
+  return ptp_airy_intensity(phase);
 }
 
 void main() {
   vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
-  // 28 um total vertical field of view on sensor plane (shows 4.3 um pixel grid clearly)
-  vec2 p_um = (vUv - 0.5) * 28.0 * aspect;
-
-  float lambda_um = uWavelength * 0.001;
-  float r1_um = 1.21967 * lambda_um * uFNumber;
+  vec2 p_um = (vUv - 0.5) * 32.0 * aspect;
+  float r1_um = 1.21966989 * (uWavelength * 0.001) * uFNumber;
 
   float I = 0.0;
   if (uPair > 0.5) {
-    float sep = r1_um * 1.0; // Exact Rayleigh separation
-    I = airyIntensity(p_um - vec2(sep * 0.5, 0.0), r1_um)
-      + airyIntensity(p_um + vec2(sep * 0.5, 0.0), r1_um);
+    I = airyAt(p_um - vec2(r1_um * 0.5, 0.0), uWavelength, uFNumber)
+      + airyAt(p_um + vec2(r1_um * 0.5, 0.0), uWavelength, uFNumber);
   } else {
-    I = airyIntensity(p_um, r1_um);
+    I = airyAt(p_um, uWavelength, uFNumber);
   }
 
-  // Soft boost to reveal diffraction rings while staying physically monotonic
-  float exposure = pow(2.0, uGain);
+  float exposure = 2.6;
   float ringLift = uThemeParams.x > 0.5
-    ? pow(max(I, 0.0), 0.35) * 0.30 * exposure
-    : pow(max(I, 0.0), 0.42) * 0.16 * exposure;
+    ? pow(max(I, 0.0), 0.36) * 0.45 * exposure
+    : pow(max(I, 0.0), 0.42) * 0.24 * exposure;
   float fieldVal = I * exposure + ringLift;
 
-  // Sensor 4.3 um pixel pitch reference reticle
-  vec2 grid = abs(fract((p_um / 4.3) + 0.5) - 0.5) * 4.3;
-  float pxUm = 28.0 / max(uRes.y, 1.0);
+  // Sensor pixel pitch grid overlay
+  vec2 grid = abs(fract((p_um / max(uPitchUm, 0.5)) + 0.5) - 0.5) * max(uPitchUm, 0.5);
+  float pxUm = 32.0 / max(uRes.y, 1.0);
   float gridLine = 1.0 - smoothstep(0.0, pxUm * 1.15, min(grid.x, grid.y));
+  float ringMark = (1.0 - smoothstep(0.0, pxUm * 1.4, abs(length(p_um) - r1_um))) * (1.0 - uPair * 0.7);
 
-  // Crosshair optical axis + first dark ring indicator circle
-  float axisLine = (1.0 - smoothstep(0.0, pxUm * 1.1, abs(p_um.x))) * 0.35
-                 + (1.0 - smoothstep(0.0, pxUm * 1.1, abs(p_um.y))) * 0.35;
-  float ringDist = abs(length(p_um) - r1_um);
-  float ringMark = (1.0 - smoothstep(0.0, pxUm * 1.35, ringDist)) * (1.0 - uPair * 0.7);
-
-  // Soft spatial envelope so canvas edges fade cleanly to zero
   vec2 edge = smoothstep(vec2(0.0), vec2(0.06), vUv) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - vUv);
-  float vignette = edge.x * edge.y;
-
   vec3 spec = spectralLinearRgb(uWavelength);
-  vec3 radiance = spec * fieldVal * vignette;
+  vec4 optical = ptp_present(spec * fieldVal * edge.x * edge.y, 0.0);
 
-  // Present primary optical field through shared Dark/Light ink contract
-  vec4 optical = ptp_present(radiance, 0.0);
+  vec3 guideCol = uThemeParams.x > 0.5 ? vec3(0.32, 0.29, 0.25) : vec3(0.55, 0.62, 0.74);
+  float ga = gridLine * 0.18;
+  vec3 ringCol = uThemeParams.x > 0.5 ? vec3(0.66, 0.32, 0.0) : vec3(0.96, 0.65, 0.14);
+  float ra = ringMark * 0.6;
 
-  // Subtle precision sensor pixel grid & Airy r1 ring gauge
-  vec3 guideCol = uThemeParams.x > 0.5
-    ? vec3(0.32, 0.29, 0.25)
-    : vec3(0.55, 0.62, 0.74);
-  float guideAlpha = clamp(gridLine * 0.14 + axisLine * 0.22, 0.0, 0.35);
-  vec4 guide = vec4(guideCol * guideAlpha, guideAlpha);
-
-  vec3 ringCol = uThemeParams.x > 0.5
-    ? vec3(0.66, 0.32, 0.0)
-    : vec3(0.96, 0.65, 0.14);
-  float ringAlpha = ringMark * 0.55;
-  vec4 ring = vec4(ringCol * ringAlpha, ringAlpha);
-
-  fragColor = ptp_over(ring, ptp_over(optical, guide));
+  fragColor = ptp_over(vec4(ringCol * ra, ra), ptp_over(optical, vec4(guideCol * ga, ga)));
 }
 `;
 
-export function createView(): LabView<SpecimenAiryParams, SpecimenAiryReadouts, I18nKey> {
-  let ctx: LabContext<SpecimenAiryParams, SpecimenAiryReadouts, I18nKey> | null = null;
+export function createView(): LabView<AiryMtfParams, AiryMtfReadouts, I18nKey> {
+  let ctx: LabContext<AiryMtfParams, AiryMtfReadouts, I18nKey> | null = null;
   let program: WebGLProgram | null = null;
   let locs: Record<string, WebGLUniformLocation | null> = {};
+  let c2d: HiDpiCanvas2D | null = null;
+  let theme: ThemeMode = 'dark';
   let dirty = true;
   let unsubscribe: (() => void) | null = null;
   let resizeObs: ResizeObserver | null = null;
@@ -138,106 +94,214 @@ export function createView(): LabView<SpecimenAiryParams, SpecimenAiryReadouts, 
   const compile = () => {
     if (!ctx?.surface) return;
     const hub = getGpuHub();
-    program = hub.program('specimen.airy-field.v1', {
+    program = hub.program('ch2.airy-kernel.v2', {
       vs: VERTEX_SHADER,
       fs: FRAGMENT_SHADER,
-      libs: ['ink'],
+      libs: ['ink', 'optics'],
     });
     const gl = ctx.surface.gl;
     locs = {
       uRes: gl.getUniformLocation(program, 'uRes'),
       uWavelength: gl.getUniformLocation(program, 'uWavelength'),
       uFNumber: gl.getUniformLocation(program, 'uFNumber'),
-      uGain: gl.getUniformLocation(program, 'uGain'),
+      uPitchUm: gl.getUniformLocation(program, 'uPitchUm'),
       uPair: gl.getUniformLocation(program, 'uPair'),
     };
+  };
+
+  const drawMtfChart = () => {
+    if (!ctx || !c2d) return;
+    const { ctx: g, width: W, height: H } = c2d;
+    const pal = getPlotPalette(theme);
+    const p = ctx.store.get();
+    const isEn = ctx.locale === 'en';
+
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = pal.bg;
+    g.fillRect(0, 0, W, H);
+
+    const padL = 38;
+    const padR = 14;
+    const padT = 30;
+    const padB = 34;
+    const pw = Math.max(80, W - padL - padR);
+    const ph = Math.max(80, H - padT - padB);
+
+    g.fillStyle = pal.text;
+    g.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.textAlign = 'left';
+    g.fillText(isEn ? 'DIFFRACTION & REAL MTF(ν) · lp/mm' : '衍射极限 vs 真实镜头 MTF(ν)', 12, 18);
+
+    const maxFreq = 160;
+    const xOfF = (f: number) => padL + (f / maxFreq) * pw;
+    const yOfM = (m: number) => padT + ph - Math.max(0, Math.min(1, m)) * ph;
+
+    // Grid
+    g.strokeStyle = pal.grid;
+    g.fillStyle = pal.muted;
+    g.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.textAlign = 'right';
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (ph * i) / 4;
+      g.beginPath();
+      g.moveTo(padL, y);
+      g.lineTo(padL + pw, y);
+      g.stroke();
+      g.fillText(`${((4 - i) * 25)}%`, padL - 5, y + 3);
+    }
+
+    // Sensor Nyquist frequency vertical marker: f_nyq = 500 / pitch_um (lp/mm)
+    const fNyq = 500 / p.pitch_um;
+    if (fNyq <= maxFreq) {
+      const nx = xOfF(fNyq);
+      g.save();
+      g.setLineDash([3, 3]);
+      g.strokeStyle = pal.crimson;
+      g.beginPath();
+      g.moveTo(nx, padT);
+      g.lineTo(nx, padT + ph);
+      g.stroke();
+      g.restore();
+      g.fillStyle = pal.crimson;
+      g.textAlign = 'center';
+      g.fillText(`Nyq ${fNyq.toFixed(0)}`, nx, padT + 12);
+    }
+
+    // Curve 1: Diffraction-limited MTF (solid cyan)
+    g.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const f = (i / 80) * maxFreq;
+      const m = optics.diffractionMtf(f, p.wavelength_nm, p.fNumber);
+      const x = xOfF(f);
+      const y = yOfM(m);
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.strokeStyle = pal.cyan;
+    g.lineWidth = 2.0;
+    g.stroke();
+
+    // Curve 2: Realistic lens MTF combining wide-open spherical aberration (~1/N^2) × diffraction MTF
+    const aberrSigma_mm = 0.022 / (p.fNumber * p.fNumber);
+    g.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const f = (i / 80) * maxFreq;
+      const mDiff = optics.diffractionMtf(f, p.wavelength_nm, p.fNumber);
+      const mAberr = Math.exp(-2 * (Math.PI * aberrSigma_mm * f) ** 2);
+      const x = xOfF(f);
+      const y = yOfM(mDiff * mAberr);
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.strokeStyle = pal.amber;
+    g.lineWidth = 2.2;
+    g.stroke();
+
+    // Highlight 10 / 30 / 40 lp/mm Canon/Zeiss reference markers
+    for (const refF of [10, 30, 40]) {
+      const m = optics.diffractionMtf(refF, p.wavelength_nm, p.fNumber)
+        * Math.exp(-2 * (Math.PI * aberrSigma_mm * refF) ** 2);
+      g.fillStyle = pal.amber;
+      g.beginPath();
+      g.arc(xOfF(refF), yOfM(m), 3.2, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    g.fillStyle = pal.muted;
+    g.textAlign = 'center';
+    for (const f of [0, 40, 80, 120, 160]) {
+      g.fillText(`${f}`, xOfF(f), padT + ph + 16);
+    }
+    g.textAlign = 'left';
+    g.fillStyle = pal.cyan;
+    g.fillText(isEn ? 'Ideal Diff' : '理想衍射', padL + 6, padT + ph - 20);
+    g.fillStyle = pal.amber;
+    g.fillText(isEn ? 'Real Lens (Sweet f/5.6)' : '含像差实测 (甜点 f/5.6)', padL + 6, padT + ph - 6);
   };
 
   return {
     mount(labCtx) {
       ctx = labCtx;
+      theme = labCtx.theme;
       compile();
 
-      const canvas = ctx.root.querySelector<HTMLCanvasElement>('[data-lab-canvas]');
-      if (canvas && ctx.surface && typeof ResizeObserver !== 'undefined') {
-        const syncSize = () => {
-          const rect = canvas.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            ctx?.surface?.resize(rect.width, rect.height);
-            dirty = true;
-            ctx?.requestFrame();
-          }
-        };
+      const glCanvas = ctx.root.querySelector<HTMLCanvasElement>('[data-lab-canvas]');
+      const c2dCanvas = ctx.root.querySelector<HTMLCanvasElement>('[data-lab-c2d]');
+      if (c2dCanvas) c2d = createHiDpiCanvas2D(c2dCanvas, 2);
+
+      const syncSize = () => {
+        if (glCanvas && ctx?.surface) {
+          const rect = glCanvas.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) ctx.surface.resize(rect.width, rect.height);
+        }
+        if (c2dCanvas && c2d) {
+          const rect = c2dCanvas.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) c2d.resize(rect.width, rect.height, 2);
+        }
+        dirty = true;
+        ctx?.requestFrame();
+      };
+
+      if (typeof ResizeObserver !== 'undefined') {
         resizeObs = new ResizeObserver(syncSize);
-        resizeObs.observe(canvas);
-        syncSize();
+        if (glCanvas) resizeObs.observe(glCanvas);
+        if (c2dCanvas) resizeObs.observe(c2dCanvas);
       }
+      syncSize();
 
       unsubscribe = ctx.store.subscribe(() => {
         dirty = true;
         ctx?.requestFrame();
       });
-      dirty = true;
-      ctx.requestFrame();
     },
-
     render(_frame: LabFrame) {
-      if (!ctx?.surface || !program) return;
-      const surface = ctx.surface;
-      if (!surface.begin()) return;
-      const gl = surface.gl;
+      if (!ctx) return;
       const p = ctx.store.get();
-
-      gl.useProgram(program);
-      if (locs.uRes) gl.uniform2f(locs.uRes, surface.width, surface.height);
-      if (locs.uWavelength) gl.uniform1f(locs.uWavelength, p.wavelength_nm);
-      if (locs.uFNumber) gl.uniform1f(locs.uFNumber, p.fNumber);
-      if (locs.uGain) gl.uniform1f(locs.uGain, p.gain_ev);
-      if (locs.uPair) gl.uniform1f(locs.uPair, p.mode === 'pair' ? 1.0 : 0.0);
-
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      surface.end();
+      if (ctx.surface && program && ctx.surface.begin()) {
+        const gl = ctx.surface.gl;
+        gl.useProgram(program);
+        if (locs.uRes) gl.uniform2f(locs.uRes, ctx.surface.width, ctx.surface.height);
+        if (locs.uWavelength) gl.uniform1f(locs.uWavelength, p.wavelength_nm);
+        if (locs.uFNumber) gl.uniform1f(locs.uFNumber, p.fNumber);
+        if (locs.uPitchUm) gl.uniform1f(locs.uPitchUm, p.pitch_um);
+        if (locs.uPair) gl.uniform1f(locs.uPair, p.mode === 'pair' ? 1.0 : 0.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        ctx.surface.end();
+      }
+      drawMtfChart();
       dirty = false;
     },
-
     needsFrame() {
       return dirty;
     },
-
-    onTheme(_theme: ThemeMode) {
+    onTheme(next: ThemeMode) {
+      theme = next;
       dirty = true;
       ctx?.requestFrame();
     },
-
-    setReducedMotion(_on: boolean) {
+    setReducedMotion() {
       dirty = true;
     },
-
     onGpuLost() {
       program = null;
     },
-
     async onGpuRestored() {
       compile();
       dirty = true;
       ctx?.requestFrame();
     },
-
     suspend() {
       dirty = false;
     },
-
     resume() {
       dirty = true;
       ctx?.requestFrame();
     },
-
     dispose() {
       unsubscribe?.();
-      unsubscribe = null;
       resizeObs?.disconnect();
-      resizeObs = null;
       program = null;
+      c2d = null;
       ctx = null;
     },
   };

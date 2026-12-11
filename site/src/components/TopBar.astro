@@ -10,7 +10,7 @@ export interface Props {
 const { locale, currentNav } = Astro.props;
 const t = getTranslator(locale);
 const homeHref = locale === 'en' ? withBase('en/') : withBase('');
-const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('specimen/');
+const ch1Href = locale === 'en' ? withBase('en/ch01-light-vision/') : withBase('ch01-light-vision/');
 const refsHref = locale === 'en' ? withBase('en/references/') : withBase('references/');
 const targetLocale: Locale = locale === 'zh' ? 'en' : 'zh';
 const langHref = mirrorPath(Astro.url.pathname, targetLocale);
@@ -33,8 +33,8 @@ const langHref = mirrorPath(Astro.url.pathname, targetLocale);
       <a class="ptp-nav-link" href={homeHref} aria-current={currentNav === 'atlas' ? 'page' : undefined} data-fit>
         {t('nav.atlas')}
       </a>
-      <a class="ptp-nav-link" href={specimenHref} aria-current={currentNav === 'specimen' ? 'page' : undefined} data-fit>
-        {t('nav.specimen')}
+      <a class="ptp-nav-link ptp-nav-link--start" href={ch1Href} aria-current={currentNav === 'specimen' ? 'page' : undefined} data-fit>
+        {t('nav.startReading')}
       </a>
       <a class="ptp-nav-link" href={refsHref} aria-current={currentNav === 'references' ? 'page' : undefined} data-fit>
         {t('nav.references')}

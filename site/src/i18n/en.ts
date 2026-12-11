@@ -1,4 +1,7 @@
 import type { I18nKey } from './zh';
+import { m2En } from './batches/m2.en';
+import { m3En } from './batches/m3.en';
+import { m4En } from './batches/m4.en';
 
 export const en = {
   'site.title': 'Photon to Pixel',
@@ -121,4 +124,7 @@ export const en = {
   'ch.8.sub': 'Frequency-domain merge, bilateral denoise & AgX / ACES',
   'ch.9.title': 'Compression, Gain Map & Display Emission',
   'ch.9.sub': 'YCbCr 4:2:0, JPEG DCT, UltraHDR & subpixel microscope',
+  ...m2En,
+  ...m3En,
+  ...m4En,
 } as const satisfies Record<I18nKey, string>;

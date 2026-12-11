@@ -21,7 +21,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     subKey: 'ch.1.sub',
     labsCount: 2,
     figures: [],
-    implemented: false,
+    implemented: true,
   },
   {
     number: 2,
@@ -31,7 +31,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     subKey: 'ch.2.sub',
     labsCount: 5,
     figures: ['fig21-bench'],
-    implemented: false,
+    implemented: true,
   },
   {
     number: 3,
@@ -41,7 +41,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     subKey: 'ch.3.sub',
     labsCount: 3,
     figures: ['fig31-iris', 'fig32-pdaf', 'fig33-ibis'],
-    implemented: false,
+    implemented: true,
   },
   {
     number: 4,
@@ -104,3 +104,7 @@ export const CHAPTERS: readonly ChapterMeta[] = [
     implemented: false,
   },
 ] as const;
+
+export function getChapterMeta(slug: string): ChapterMeta | undefined {
+  return CHAPTERS.find((c) => c.slug === slug);
+}

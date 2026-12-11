@@ -1,0 +1,141 @@
+---
+slug: ch02-lens-optics
+chapter: 2
+kicker: 'CHAPTER 02 · COMPOUND LENS OPTICS & ABERRATIONS'
+title: '第 2 章：复合镜头光学与像差'
+lead: '小孔本来就能成像，那人类为什么还要花上百年打磨由十几片特种玻璃组成的复杂镜头？本章从一根 0.315 毫米针孔出发，亲手追迹真实的 6 片 Double-Gauss 镜头，拆解五大像差、增透镀膜与衍射极限。'
+toc:
+  - { id: 's-2-1', code: '2.1', label: '小孔到透镜：6000 倍集光跃迁' }
+  - { id: 's-2-2', code: '2.2', label: '真实 6 片 Double-Gauss 追迹与猫眼口径蚀' }
+  - { id: 's-2-3', code: '2.3', label: 'Seidel 五大像差、非球面与萤石 APO' }
+  - { id: 's-2-4', code: '2.4', label: '纳米薄膜干涉镀膜与逆光鬼影' }
+  - { id: 's-2-5', code: '2.5', label: '艾里斑、衍射极限与 MTF 读图' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-2-1">
+## 2.1 小孔到透镜：6000 倍集光跃迁
+
+把一张不透光的黑纸扎一个小洞，就能在墙上投影出倒立的世界。但小孔陷入了一对无法调和的物理拔河：**孔开大了，来自同一物点的光线散成一片大光斑（几何模糊）；孔缩太小了，光波挤过窄缝向四周衍射发散（衍射模糊）**。
+
+在 50 mm 像距与绿光（550 nm）下，小孔最清晰的黄金折中直径只有 **0.315 mm**——相当于惊人的 f/159！换句话说，**透镜并不是用来“发明成像”的，而是为了把 25 mm 宽的大孔收集到的 6300 倍光子重新折回同一个尖锐焦点**。拖动下方光学长椅的小孔直径，或一键切换至 <Val ref="shot.fNumber" /> 玻璃透镜，感受亮度与锐度的双飞跃：
+
+<Lab id="ch2.pinhole-lens" locale="zh" figure="fig21-bench" surfaceKind="paper" />
+
+<Deep id="deep-2-1-pinhole" title="展开：Rayleigh 最佳小孔判据、矢量 Snell 定律与厚镜主平面" locale="zh">
+  <p>
+    Lord Rayleigh（1891）联立几何投影直径与圆形孔径 Fraunhofer 衍射直径，给出小孔最佳清晰孔径；而在真实厚透镜与复合镜组中，折射等效发生在前后两条 <Term id="principal-planes" locale="zh" /> 之间，非近轴精确追迹必须直接求解光线与球面的三维交点及矢量 Snell 定律<Cite id="rayleigh-1891" locale="zh" /><Cite id="smith-2008" locale="zh" />。
+  </p>
+  <Formula
+    id="ch2-pinhole-opt"
+    tex={String.raw`D_{\text{geo}} \approx d, \qquad D_{\text{diff}} = 2.44\,\frac{\lambda f}{d}, \qquad d_{\text{opt}} \approx 1.9\sqrt{\lambda f}`}
+    label="小孔成像几何模糊、衍射模糊与 Rayleigh 最佳孔径"
+  />
+  <Formula
+    id="ch2-vector-snell"
+    tex={String.raw`\hat{\mathbf{d}}' = \eta\,\hat{\mathbf{d}} + \left(\eta\cos\theta_i - \sqrt{1 - \eta^2\sin^2\theta_i}\right)\hat{\mathbf{N}}, \qquad \eta = \frac{n_1(\lambda)}{n_2(\lambda)}`}
+    label="三维精确非近轴矢量 Snell 折射定律"
+  />
+</Deep>
+</section>
+
+<section id="s-2-2">
+## 2.2 真实 6 片 Double-Gauss 追迹与猫眼口径蚀
+
+单片玻璃虽然比小孔亮了数千倍，却带来成堆缺陷：边缘光线比中心弯折得更狠，蓝光又比红光弯折得更急，画面中心发朦、边缘拉丝。为了驯服大光圈，光学大师在光圈两侧布置了近似对称的 6 片 4 组玻璃——这就是流芳百年的 <Term id="double-gauss" locale="zh" />（如我们的基准 <Val ref="shot.focalLength_mm" /> <Val ref="shot.fNumber" /> 镜头）。
+
+下方实验台没有做任何简化的“薄透镜假动画”——它在浏览器里真实追迹了 11 个 SCHOTT 球面玻璃界面的折射。把半视场角拉到 18° 试试：你会亲眼看到下边缘光线撞上第 1 片前镜框、上边缘光线撞上末片后镜框——前后两道圆框投影错位裁出的交集，正是大光圈边缘迷人的 <Term id="cats-eye-vignetting" locale="zh" />：
+
+<Lab id="ch2.raytrace-double-gauss" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-2-2-double-gauss" title="展开：SCHOTT Sellmeier 色散方程、交叉主面与自然渐晕" locale="zh">
+  <p>
+    本实验台采用 Tronnier（1954）与 Kolb 等人（1995）经典 50 mm f/2 处方（辅以 Baker 1950 平面胶合参考），每种玻璃按 SCHOTT 官方三项 <Term id="sellmeier-equation" locale="zh" /> 实时求解任意波长折射率<Cite id="tronnier-1954" locale="zh" /><Cite id="baker-1950" locale="zh" /><Cite id="kolb-1995" locale="zh" /><Cite id="schott-2023" locale="zh" />。有趣的是，该镜组后主面 H₂（17.62 mm）竟位于前主面 H₁（23.06 mm）左侧，属于典型的“交叉主面”；而即便没有任何镜筒遮挡，离轴照度也受制于 <Term id="entrance-exit-pupil" locale="zh" /> 投影与平方反比带来的四次余弦衰减。
+  </p>
+  <Formula
+    id="ch2-sellmeier-cos4"
+    tex={String.raw`n^2(\lambda) = 1 + \sum_{k=1}^{3}\frac{B_k\lambda^2}{\lambda^2 - C_k}, \qquad \frac{E(\theta)}{E(0)} = \cos^4\theta`}
+    label="SCHOTT 三项 Sellmeier 色散方程与自然渐晕 cos⁴θ 定律"
+  />
+</Deep>
+</section>
+
+<section id="s-2-3">
+## 2.3 Seidel 五大像差、非球面与萤石 APO
+
+当镜头没能把所有光线完美拢回一个点时，残余的光学走样可以干净利落地拆成五种单色“性格”——<Term id="seidel-aberrations" locale="zh" />：**球差**让画面罩上一层柔焦光晕；**彗差**把边缘星空拉成展翅的小海鸥；**像散**让同心圆和放射线没法同时对实；**场曲**把清晰平面掰成一只碗；**畸变**不伤锐度，却把笔直门框撑成木桶或枕头。
+
+现代高端镜头祭出两大法宝来终结它们：一是把镜片边缘微米级打磨平缓的**非球面镜片**（一刀收拢球差）；二是引入阿贝数高达 95 的**萤石晶体（CaF₂）**打造 <Term id="apochromatic" locale="zh" /> 结构，把普通消色差镜片死活压不住的紫边二级光谱直接归零。在下方工坊里逐一拖动滑杆，看左侧波前干涉条纹与右侧星点光斑实时变形：
+
+<Lab id="ch2.seidel-workshop" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-2-3-seidel" title="展开：Seidel 波前展开、非球面矢高、畸变与复消色差条件" locale="zh">
+  <p>
+    单色三阶波前像差由五项多项式完整描述，镜头径向与偏心畸变采用 Brown–Conrady 模型<Cite id="smith-2008" locale="zh" /><Cite id="brown-1966" locale="zh" />；萤石晶体（CaF₂）的反常部分色散基准采自 Malitson（1963）<Cite id="malitson-1963" locale="zh" />。
+  </p>
+  <Formula
+    id="ch2-seidel-opd"
+    tex={String.raw`W(H,\rho,\phi) = W_{040}\rho^4 + W_{131}H\rho^3\cos\phi + W_{222}H^2\rho^2\cos^2\phi + W_{220}H^2\rho^2 + W_{311}H^3\rho\cos\phi`}
+    label="Seidel 三阶波前光程差展开式"
+  />
+  <Formula
+    id="ch2-asphere-sec"
+    tex={String.raw`z(r) = \frac{c r^2}{1+\sqrt{1-(1+\kappa)c^2 r^2}} + A_4 r^4 + A_6 r^6 + \dots, \qquad \Delta f_{g\text{–}F} \approx -f\,\frac{P_{g,F}^{(1)}-P_{g,F}^{(2)}}{V_1-V_2}`}
+    label="ISO 10110-12 偶次非球面矢高方程与二级光谱紫移残差"
+  />
+</Deep>
+</section>
+
+<section id="s-2-4">
+## 2.4 纳米薄膜干涉镀膜与逆光鬼影
+
+每一片裸露的光学玻璃看似透明，其实单面就会弹回约 **4.2%** 的光线。一只现代 14 片变焦镜头拥有 **20 个空气–玻璃界面**——如果没有镀膜，总透光率会指数崩塌至惨淡的 **42.2%**，其余近六成光线在镜筒内部来回反弹，化作糊满全画面的白雾炫光与 190 条彩色多边形鬼影！
+
+拯救现代摄影的武器薄得不可思议：在玻璃表面蒸镀一层厚度仅 **99.6 nm**（不到一根头发丝的七百分之一！）的氟化镁 <Term id="ar-coating" locale="zh" />。由于薄膜厚度恰好是四分之一波长，薄膜上下两个界面反射出的两列光波**波峰刚好撞上波谷，彼此精准抵消**！贴上 3 层宽带镀膜后，20 个界面的透光率瞬间拉回 96% 以上，逆光画面顿时通透如洗：
+
+<Lab id="ch2.coating-ghost" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-2-4-thinfilm" title="展开：多层光学薄膜 2×2 特征矩阵递推法" locale="zh">
+  <p>
+    多层宽带增透膜（如经典 3 层 QHQ 结构）无法用简单单层公式近似，必须按光路顺序连乘每一层的 2×2 复光学特征矩阵，再由边界导纳求解精确反射率与透射率<Cite id="born-wolf-1999" locale="zh" /><Cite id="macleod-2018" locale="zh" />。
+  </p>
+  <Formula
+    id="ch2-thinfilm-matrix"
+    tex={String.raw`\mathbf{M} = \prod_{j=1}^{m}\begin{bmatrix}\cos\delta_j & \frac{i}{\eta_j}\sin\delta_j \\ i\eta_j\sin\delta_j & \cos\delta_j\end{bmatrix}, \qquad \delta_j = \frac{2\pi}{\lambda}n_j d_j\cos\theta_j, \qquad T_{\text{total}} = (1 - R)^K`}
+    label="光学薄膜 2×2 特征矩阵递推与 K 界面总透光率"
+  />
+</Deep>
+</section>
+
+<section id="s-2-5">
+## 2.5 艾里斑、衍射极限与 MTF 读图
+
+很多摄影爱好者都有过这个疑惑：“不是说缩光圈画质更锐吗？为什么我拧到 **f/22**，照片反而比 **f/5.6** 更糊？”
+
+因为物理规律在这里再次设下交叉路口。全开 f/1.4 时，镜头主要受几何像差拖累，收两档光圈立竿见影地切掉边缘球差；但当你继续把光圈缩到 f/11–f/22，光的波动本性开始反扑——哪怕一只完美无瑕的理想镜头，圆形光圈也会把每个星点衍射成一圈靶心状的 <Term id="airy-disk" locale="zh" />。在 f/22 下，这颗衍射斑直径暴涨到接近 **30 µm**，一口气盖住全画幅相机整整 **7 颗像素**！
+
+把艾里斑与 <Term id="mtf" locale="zh" /> 对比度曲线并排放在一起，你就能一眼看懂镜头“黄金甜点光圈（f/4–f/8）”的由来，也能轻松读懂佳能、尼康、索尼与蔡司官方宣传页里的 MTF 曲线：
+
+<Lab id="ch2.airy-mtf" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-2-5-airy-mtf" title="展开：Airy 斑 Bessel 解析式、瑞利判据与衍射极限 MTF" locale="zh">
+  <p>
+    圆形光圈的 Fraunhofer 衍射强度遵循一阶 Bessel 函数平方，第一暗环半径给出 <Term id="rayleigh-criterion" locale="zh" />，而无像差非相干光学系统的理论 <Term id="cutoff-frequency" locale="zh" /> 与 MTF 曲线存在优雅闭式解；厂商官方 MTF 图则通过 10/30/40 lp/mm 的弧矢（S）与子午（M）曲线分离度揭示像散与焦外平顺度<Cite id="rayleigh-1879" locale="zh" /><Cite id="goodman-2017" locale="zh" /><Cite id="nasse-2008" locale="zh" />。
+  </p>
+  <Formula
+    id="ch2-airy-mtf"
+    tex={String.raw`I(r)=I_0\left[\frac{2J_1(x)}{x}\right]^2,\quad r_1 = 1.2197\,\lambda N, \qquad \nu_c = \frac{1}{\lambda N}`}
+    label="圆形孔径 Airy 衍射分布、第一暗环半径与光学截止频率"
+  />
+  <Formula
+    id="ch2-circular-mtf"
+    tex={String.raw`\text{MTF}_{\text{diff}}(\nu)=\frac{2}{\pi}\left[\arccos\!\left(\frac{\nu}{\nu_c}\right)-\frac{\nu}{\nu_c}\sqrt{1-\left(\frac{\nu}{\nu_c}\right)^2}\right]\quad (0\le \nu\le \nu_c)`}
+    label="非相干圆形孔径衍射极限 MTF 闭式解析解"
+  />
+</Deep>
+</section>

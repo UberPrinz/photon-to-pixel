@@ -1,0 +1,151 @@
+# Photon to Pixel · M2 Bilingual Glossary (Ch.1–Ch.3)
+
+- id: spd
+  zh: 光谱功率分布
+  en: Spectral Power Distribution (SPD)
+  def_zh: 描述光源在各个波长上辐射功率分配的函数，是决定照明颜色与显色能力的一手物理量。
+  def_en: Function describing a light source's radiant power per unit wavelength across the spectrum.
+
+- id: blackbody-radiation
+  zh: 黑体辐射
+  en: Blackbody Radiation
+  def_zh: 理想热辐射体仅由绝对温度 T 决定的连续平衡光谱，精确遵循 Planck 辐射定律。
+  def_en: Continuous thermal spectrum emitted by an ideal absorber/emitter governed solely by absolute temperature T via Planck's law.
+
+- id: cct
+  zh: 相关色温
+  en: Correlated Color Temperature (CCT)
+  def_zh: 与光源色品最接近的普朗克黑体绝对温度（单位 K）；温度越高峰值越向蓝紫移动。
+  def_en: Absolute temperature (K) of a Planckian blackbody whose chromaticity most closely matches a light source; higher K shifts bluer.
+
+- id: radiance-luminance
+  zh: 辐射亮度 / 亮度
+  en: Radiance / Luminance
+  def_zh: 单位面积、单位立体角内的光功率（W·sr⁻¹·m⁻²）或光通量（cd·m⁻² = nit）；沿无损光线传播守恒。
+  def_en: Radiant or luminous power per unit projected area per unit solid angle (W·sr⁻¹·m⁻² or cd·m⁻²); conserved along lossless rays.
+
+- id: irradiance-illuminance
+  zh: 辐照度 / 光照度
+  en: Irradiance / Illuminance
+  def_zh: 单位受照表面接收到的总光功率（W·m⁻²）或光通量（lx），决定传感器表面进光密度。
+  def_en: Radiant power (W·m⁻²) or luminous flux (lx) incident per unit surface area on an object or image sensor.
+
+- id: photopic-scotopic
+  zh: 明视觉 / 暗视觉
+  en: Photopic / Scotopic Vision
+  def_zh: 明亮环境下由视锥主导（峰值 555 nm）的明视觉，与弱光下由视杆主导（峰值蓝移至 507 nm，即 Purkinje 位移）的暗视觉。
+  def_en: Cone-dominated bright vision (peak 555 nm) versus rod-dominated low-light vision (peak shifted to 507 nm, the Purkinje shift).
+
+- id: cone-fundamentals
+  zh: 视锥基函数
+  en: Cone Fundamentals
+  def_zh: 人眼 L、M、S 三类视锥细胞随波长的归一化灵敏度曲线（Stockman & Sharpe 2000，峰值分别约 559 / 530 / 421 nm）。
+  def_en: Spectral sensitivity curves of human L, M, and S cones (Stockman & Sharpe 2000, pigment peaks near 559, 530, and 421 nm).
+
+- id: metamerism
+  zh: 同色异谱
+  en: Metamerism
+  def_zh: 物理光谱完全不同的两束光在 L/M/S 三锥积分后产生完全相同的视觉颜色，是三原色屏幕与相机得以成立的基石。
+  def_en: Two physically distinct spectra that evoke identical L/M/S cone responses and therefore look indistinguishable to the human eye.
+
+- id: fresnel-equations
+  zh: 菲涅尔方程
+  en: Fresnel Equations
+  def_zh: 精确给出电磁波在光学界面上按 s-偏振与 p-偏振分解的反射率与透射率随入射角变化的规律。
+  def_en: Exact electromagnetic boundary equations governing s- and p-polarized reflectance and transmittance versus incidence angle.
+
+- id: brewster-angle
+  zh: 布儒斯特角
+  en: Brewster's Angle
+  def_zh: 电介质界面 p-偏振反射率精确归零的特定入射角 θ_B = arctan(n₂/n₁)，反射光成为 100% 纯 s-偏振光。
+  def_en: Angle of incidence θ_B = arctan(n₂/n₁) at a dielectric interface where p-polarized reflection vanishes completely.
+
+- id: principal-planes
+  zh: 主平面
+  en: Principal Planes
+  def_zh: 厚透镜或复合镜组的等效折射基准面（H₁ 与 H₂），真实双高斯镜头中后主面 H₂ 常位于前主面 H₁ 左侧（交叉主面）。
+  def_en: Equivalent refraction reference planes (H₁ and H₂) of a compound lens; in a Double-Gauss lens H₂ lies ahead of H₁ (crossed).
+
+- id: entrance-exit-pupil
+  zh: 入瞳 / 出瞳
+  en: Entrance / Exit Pupil
+  def_zh: 孔径光阑分别经前组与后组镜片所成的虚像；入瞳直径决定 F 数与景深，出瞳位置决定主光线角与 PDAF 基线。
+  def_en: Virtual images of the aperture stop seen from object and image space; EP sets f-number and DoF, XP sets CRA and PDAF baseline.
+
+- id: sellmeier-equation
+  zh: 塞尔迈耶方程
+  en: Sellmeier Equation
+  def_zh: 描述光学玻璃折射率 n(λ) 随波长精确色散的三项经验物理公式，是色差精确追迹的基础。
+  def_en: Three-term empirical dispersion formula modeling exact optical glass refractive index n(λ) across wavelength.
+
+- id: seidel-aberrations
+  zh: 赛德尔像差
+  en: Seidel Aberrations
+  def_zh: 三阶单色波前像差的五大经典项：球差、彗差、像散、匹兹瓦尔场曲与畸变。
+  def_en: "The five primary third-order monochromatic wavefront aberrations: spherical, coma, astigmatism, field curvature, and distortion."
+
+- id: apochromatic
+  zh: 复消色差
+  en: Apochromatic (APO)
+  def_zh: 借助萤石（CaF₂）或反常色散 ED 玻璃使红、绿、蓝紫三色汇聚于同一焦点，大幅消除二级光谱紫边。
+  def_en: Chromatic correction bringing three wavelengths (red, green, violet) to a common focus using fluorite or anomalous-dispersion glass.
+
+- id: cats-eye-vignetting
+  zh: 猫眼口径蚀
+  en: Cat's-Eye Mechanical Vignetting
+  def_zh: 大光圈离轴时前后镜框投影错位，其双圆交集将圆形光斑裁切为柠檬或猫眼形状的光学现象。
+  def_en: Off-axis clipping by front and rear lens rims at wide apertures whose overlapping circular apertures carve out cat's-eye bokeh.
+
+- id: ar-coating
+  zh: 增透镀膜
+  en: Anti-Reflection (AR) Coating
+  def_zh: 在镜片表面蒸镀四分之一波长介质薄膜，利用上下表面反射光相位相差 180° 相干相消以提升透光率并抑制鬼影。
+  def_en: Quarter-wave dielectric thin films whose reflections interfere destructively by 180° to boost transmission and suppress ghosting.
+
+- id: mtf
+  zh: 调制传递函数
+  en: Modulation Transfer Function (MTF)
+  def_zh: 衡量光学系统在不同空间频率（lp/mm）下保留黑白条纹对比度的能力，是评价镜头通透感与锐度的黄金指标。
+  def_en: Ratio of image contrast to object contrast across spatial frequencies (lp/mm), quantifying both macro-contrast and fine resolution.
+
+- id: t-stop
+  zh: T 数
+  en: T-Stop (Transmission Stop)
+  def_zh: 计入镜片吸收与界面反射总透光率 τ 后的真实通光光圈 T = N / √τ，是电影镜头的标准曝光刻度。
+  def_en: Effective light-transmitting aperture T = N / √τ accounting for lens transmittance τ, standard on cinema lenses.
+
+- id: circle-of-confusion
+  zh: 允许弥散圆
+  en: Circle of Confusion (CoC)
+  def_zh: 在标准观片条件下人眼仍判为清晰的最大像面弥散斑直径（35 mm 全画幅通常取 0.029–0.030 mm）。
+  def_en: Largest defocused image spot diameter still perceived as acceptably sharp at standard viewing distance (~0.029–0.030 mm on 35 mm).
+
+- id: hyperfocal-distance
+  zh: 超焦距
+  en: Hyperfocal Distance
+  def_zh: 令景深远界恰好延伸至无穷远时的最短对焦距离 H = f²/(Nc) + f，此时从 H/2 至无穷远均在景深内。
+  def_en: Shortest focus distance H = f²/(Nc) + f that places infinity at the far depth-of-field limit, rendering H/2 to infinity sharp.
+
+- id: bokeh
+  zh: 散景
+  en: Bokeh
+  def_zh: 焦外点光源经镜头离焦 PSF 成像的质感与光斑分布，受球差校正方向、光圈叶片形状与非球面加工精度共同支配。
+  def_en: Aesthetic quality and intensity profile of out-of-focus blur discs, shaped by spherical aberration, iris geometry, and mold polish.
+
+- id: pdaf
+  zh: 相位检测自动对焦
+  en: Phase-Detection Autofocus (PDAF)
+  def_zh: 将出射瞳分为左右子光瞳形成视差 Δx = Δz / N_AF，一步直接测出离焦方向与精确对焦距离的对焦方式。
+  def_en: Autofocus splitting the exit pupil into left/right sub-pupils to measure disparity Δx = Δz / N_AF for single-step direction and distance.
+
+- id: cdaf
+  zh: 反差检测自动对焦
+  en: Contrast-Detection Autofocus (CDAF)
+  def_zh: 评估图像高频梯度（如 Tenengrad）沿焦点爬山搜索最大值的闭环对焦，须越峰试探确认方向，弱光易拉风箱。
+  def_en: Closed-loop autofocus maximizing high-frequency edge contrast (e.g. Tenengrad) via hill-climbing; must overshoot peak to confirm direction.
+
+- id: ibis
+  zh: 机身五轴防抖
+  en: In-Body Image Stabilization (IBIS)
+  def_zh: 利用陀螺仪与加速度计反馈，通过音圈电磁悬浮平台驱动传感器补偿俯仰、偏航、滚转与 X/Y 平移五轴抖动。
+  def_en: Voice-coil magnetic sensor-shift stabilization compensating pitch, yaw, roll, and X/Y translational camera shake.

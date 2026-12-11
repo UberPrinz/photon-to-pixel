@@ -22,12 +22,29 @@ async function ensureSourceFont() {
   return buf;
 }
 
-function extractZhStrings(filePath, matchers) {
-  if (!existsSync(filePath)) return '';
-  const src = readFileSync(filePath, 'utf8');
-  const out = [];
+function loadAllZhStrings() {
+  const dir = path.join(ROOT, 'site/src/i18n');
+  const files = [path.join(dir, 'zh.ts')];
+  const batches = path.join(dir, 'batches');
+  if (existsSync(batches)) {
+    for (const f of readdirSync(batches).sort()) {
+      if (f.endsWith('.zh.ts')) files.push(path.join(batches, f));
+    }
+  }
+  const map = new Map();
   const rx = /['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g;
-  for (const [, key, value] of src.matchAll(rx)) {
+  for (const file of files) {
+    if (!existsSync(file)) continue;
+    for (const [, k, v] of readFileSync(file, 'utf8').matchAll(rx)) {
+      map.set(k, v);
+    }
+  }
+  return map;
+}
+
+function pickZh(dict, matchers) {
+  const out = [];
+  for (const [key, value] of dict.entries()) {
     if (matchers.some((m) => (m instanceof RegExp ? m.test(key) : key === m || key.startsWith(m)))) {
       out.push(value);
     }
@@ -45,6 +62,8 @@ function extractMdxHeadings(filePath) {
     if (heading) out.push(heading[1]);
     const fm = line.match(/^(?:title|subtitle)\s*:\s*['"]?(.+?)['"]?$/);
     if (fm) out.push(fm[1]);
+    const hTag = line.match(/<h[1-3][^>]*>([^<]+)<\/h[1-3]>/);
+    if (hTag) out.push(hTag[1]);
   }
   return out.join('');
 }
@@ -57,12 +76,12 @@ function uniqueChars(text) {
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const fontBuf = await ensureSourceFont();
-  const zhDictPath = path.join(ROOT, 'site/src/i18n/zh.ts');
+  const zhDict = loadAllZhStrings();
 
   const bundles = new Map();
   bundles.set(
     'cover',
-    extractZhStrings(zhDictPath, [
+    pickZh(zhDict, [
       'site.title',
       'site.subtitle',
       'cover.atlasTitle',
@@ -72,7 +91,7 @@ async function main() {
   );
   bundles.set(
     'specimen',
-    extractZhStrings(zhDictPath, [
+    pickZh(zhDict, [
       'site.title',
       'specimen.title',
       'specimen.s1Title',
@@ -80,21 +99,34 @@ async function main() {
       'specimen.s3Title',
       'specimen.deepTitle',
       'lab.specimen.title',
+      'lab.ch2.airy.title',
     ]),
   );
   bundles.set(
     'references',
-    extractZhStrings(zhDictPath, ['site.title', 'refs.title', 'notFound.title']),
+    pickZh(zhDict, ['site.title', 'refs.title', 'notFound.title']),
   );
 
   const zhChaptersDir = path.join(ROOT, 'site/src/content/chapters/zh');
   if (existsSync(zhChaptersDir)) {
+    const siteTitle = pickZh(zhDict, ['site.title', 'nav.atlas', 'nav.references']);
     for (const file of readdirSync(zhChaptersDir).sort()) {
       if (!file.endsWith('.mdx')) continue;
       const key = file.replace(/\.mdx$/, '');
+      const chMatch = key.match(/^ch0?(\d+)/);
+      const chNum = chMatch ? Number(chMatch[1]) : 0;
+      const neighborTitles = chNum > 0
+        ? pickZh(zhDict, [
+            `ch.${chNum - 1}.title`,
+            `ch.${chNum}.title`,
+            `ch.${chNum + 1}.title`,
+          ])
+        : '';
+      const labTitles = chNum > 0
+        ? pickZh(zhDict, [new RegExp(`^lab\\.ch${chNum}\\.[^.]+\\.title$`)])
+        : '';
       const headings = extractMdxHeadings(path.join(zhChaptersDir, file));
-      const siteTitle = extractZhStrings(zhDictPath, ['site.title']);
-      bundles.set(key, `${siteTitle}${headings}`);
+      bundles.set(key, `${siteTitle}${neighborTitles}${labTitles}${headings}`);
     }
   }
 

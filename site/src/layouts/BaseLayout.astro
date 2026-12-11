@@ -48,6 +48,7 @@ const themeInitScript = `(()=>{try{var t=localStorage.getItem('ptp:theme');docum
       <link rel="preload" href={fontHref} as="font" type="font/woff2" crossorigin="anonymous" />
     )}
     {fontFaceCss && <style is:inline set:html={fontFaceCss} />}
+    <style is:inline>@view-transition{navigation:auto;}</style>
     {nextHref && <link rel="prefetch" href={nextHref} />}
   </head>
   <body class="iso" data-locale={locale} data-base={import.meta.env.BASE_URL}>

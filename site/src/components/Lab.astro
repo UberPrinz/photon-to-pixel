@@ -1,15 +1,18 @@
 ---
 import type { LabId, Locale, ParamSpec, ParamValue } from '@ptp/lab-contract';
 import { getLabManifest } from '../labs/manifests';
+import { loadAnatomyFigure, type AnatomyFigureName } from '../figures/index';
 import { getTranslator, withBase, type I18nKey } from '../i18n/index';
 
 export interface Props {
   id: LabId;
   locale: Locale;
   surfaceKind?: 'cavity' | 'paper';
+  figure?: AnatomyFigureName;
+  isoGl?: boolean;
 }
 
-const { id, locale, surfaceKind = 'cavity' } = Astro.props;
+const { id, locale, surfaceKind = 'cavity', figure, isoGl = false } = Astro.props;
 const manifest = getLabManifest(id);
 const t = getTranslator(locale);
 
@@ -20,8 +23,21 @@ for (const [key, spec] of Object.entries(manifest.params) as [string, ParamSpec]
 const defaultReadouts = manifest.derive(defaults) as Record<string, number>;
 const anchorId = `lab-${id.replace(/\./g, '-')}`;
 const hasGl = manifest.engines.includes('gl');
+const hasC2d = manifest.engines.includes('c2d');
+const hasIso = Boolean(figure);
+const builtFigure = figure ? await loadAnatomyFigure(figure) : null;
 const darkPoster = manifest.posters ? withBase(manifest.posters.dark) : '';
 const lightPoster = manifest.posters ? withBase(manifest.posters.light) : '';
+
+const isSplitGlC2d = !hasIso && hasGl && hasC2d;
+const stageClass = hasIso
+  ? 'ptp-lab-stage ptp-lab-stage--iso'
+  : isSplitGlC2d
+    ? 'ptp-lab-stage ptp-lab-stage--split'
+    : 'ptp-lab-stage';
+const glPaneClass = surfaceKind === 'paper'
+  ? 'ptp-lab-pane ptp-lab-pane--gl ptp-lab-pane--paper'
+  : 'ptp-lab-pane ptp-lab-pane--gl';
 ---
 <section
   class="ptp-lab"
@@ -37,37 +53,145 @@ const lightPoster = manifest.posters ? withBase(manifest.posters.light) : '';
       <h3 class="ptp-lab-title">{t(manifest.titleKey)}</h3>
     </div>
     <div class="ptp-lab-meta">
+      <span class="ptp-lab-status-pill" data-lab-badge data-fit>
+        {t('lab.statusLoading')}
+      </span>
       {manifest.engines.map((eng) => (
         <span class="ptp-lab-pill">{eng.toUpperCase()}</span>
       ))}
     </div>
   </header>
 
-  <div class="ptp-lab-stage">
-    {hasGl && (
+  <div class={stageClass}>
+    {hasIso && builtFigure && (
+      <div
+        class="ptp-lab-pane ptp-lab-pane--iso"
+        data-iso-figure={figure}
+        data-iso-camera={builtFigure.camera ? JSON.stringify(builtFigure.camera) : undefined}
+        data-iso-projection={builtFigure.projection ? JSON.stringify(builtFigure.projection) : undefined}
+        data-iso-view={JSON.stringify([builtFigure.view.w, builtFigure.view.h])}
+      >
+        <div class="ptp-iso-stage">
+          {isoGl && builtFigure.backSvg && builtFigure.frontSvg ? (
+            <>
+              <Fragment set:html={builtFigure.backSvg} />
+              <canvas
+                class="ptp-iso-layer ptp-iso-gl"
+                data-lab-canvas
+                data-iso-gl="true"
+                data-blend="screen"
+                aria-label={t(manifest.summaryKey)}
+                role="img"
+              ></canvas>
+              <Fragment set:html={builtFigure.frontSvg} />
+              {manifest.posters && (
+                <img
+                  class="ptp-lab-poster"
+                  src={darkPoster}
+                  data-poster-dark={darkPoster}
+                  data-poster-light={lightPoster}
+                  alt={t(manifest.summaryKey)}
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+            </>
+          ) : (
+            <Fragment set:html={builtFigure.svg} />
+          )}
+        </div>
+      </div>
+    )}
+
+    {hasIso && hasGl && !isoGl && (
+      <div class={glPaneClass}>
+        <canvas
+          data-lab-canvas
+          aria-label={t(manifest.summaryKey)}
+          role="img"
+        ></canvas>
+        {manifest.posters && (
+          <img
+            class="ptp-lab-poster"
+            src={darkPoster}
+            data-poster-dark={darkPoster}
+            data-poster-light={lightPoster}
+            alt={t(manifest.summaryKey)}
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </div>
+    )}
+
+    {hasIso && hasC2d && (
+      <div class="ptp-lab-pane ptp-lab-pane--c2d">
+        <canvas
+          data-lab-c2d
+          aria-label={t(manifest.summaryKey)}
+          role="img"
+        ></canvas>
+      </div>
+    )}
+
+    {!hasIso && isSplitGlC2d && (
+      <>
+        <div class={glPaneClass}>
+          <canvas
+            data-lab-canvas
+            aria-label={t(manifest.summaryKey)}
+            role="img"
+          ></canvas>
+          {manifest.posters && (
+            <img
+              class="ptp-lab-poster"
+              src={darkPoster}
+              data-poster-dark={darkPoster}
+              data-poster-light={lightPoster}
+              alt={t(manifest.summaryKey)}
+              loading="lazy"
+              decoding="async"
+            />
+          )}
+        </div>
+        <div class="ptp-lab-pane ptp-lab-pane--c2d">
+          <canvas
+            data-lab-c2d
+            aria-label={t(manifest.summaryKey)}
+            role="img"
+          ></canvas>
+        </div>
+      </>
+    )}
+
+    {!hasIso && !isSplitGlC2d && hasGl && (
+      <>
+        <canvas
+          data-lab-canvas
+          aria-label={t(manifest.summaryKey)}
+          role="img"
+        ></canvas>
+        {manifest.posters && (
+          <img
+            class="ptp-lab-poster"
+            src={darkPoster}
+            data-poster-dark={darkPoster}
+            data-poster-light={lightPoster}
+            alt={t(manifest.summaryKey)}
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </>
+    )}
+
+    {!hasIso && !hasGl && hasC2d && (
       <canvas
-        data-lab-canvas
+        data-lab-c2d
         aria-label={t(manifest.summaryKey)}
         role="img"
       ></canvas>
     )}
-    {manifest.posters && (
-      <picture>
-        <source srcset={lightPoster} media="(prefers-color-scheme: light)" type="image/avif" />
-        <img
-          class="ptp-lab-poster"
-          src={darkPoster}
-          data-poster-dark={darkPoster}
-          data-poster-light={lightPoster}
-          alt={t(manifest.summaryKey)}
-          loading="lazy"
-          decoding="async"
-        />
-      </picture>
-    )}
-    <span class="ptp-lab-stage-badge" data-lab-badge data-fit>
-      {t('lab.statusLoading')}
-    </span>
   </div>
 
   <p class="ptp-lab-fallback-note ptp-caption" data-lab-fallback-msg hidden></p>

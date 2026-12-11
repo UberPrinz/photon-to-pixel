@@ -1,8 +1,9 @@
 ---
-import type { AnatomyBuildResult } from '@ptp/lab-contract';
+import { loadAnatomyFigure, type AnatomyFigureName } from '../figures/index';
 
 export interface Props {
-  name: 'fig00-specimen';
+  name: AnatomyFigureName;
+  id?: string;
   fig: string;
   title: string;
   hint: string;
@@ -11,19 +12,11 @@ export interface Props {
   keys?: readonly { label: string; mark: 'raised' | 'lit' | 'dim' }[];
 }
 
-const { name, fig, title, hint, readout, caption, keys = [] } = Astro.props;
-
-let built: AnatomyBuildResult;
-if (name === 'fig00-specimen') {
-  const mod = await import('../figures/fig00-specimen/build.mjs');
-  built = await mod.build();
-} else {
-  throw new Error(`Unknown Anatomy figure: ${name}`);
-}
-
+const { name, id, fig, title, hint, readout, caption, keys = [] } = Astro.props;
+const built = await loadAnatomyFigure(name);
 const resolvedReadout = readout ?? `${built.parts} PARTS · AUDITED`;
 ---
-<figure class="ptp-figure-wrap" id={`fig-${name}`}>
+<figure class="ptp-figure-wrap" id={id ?? `fig-${name}`}>
   <div class="iso-figure">
     <div class="iso-plate">
       <div class="iso-plate-corners" aria-hidden="true">

@@ -13,13 +13,40 @@ import type {
   ThemeMode,
 } from '@ptp/lab-contract';
 import { LAB_LOADERS, type AnyLabManifest, type LabModule } from '../labs/registry';
-import { getTranslator, type I18nKey } from '../i18n/index';
+import type { I18nKey } from '../i18n/zh';
 import { createLabStore, formatReadoutValue, type ManagedLabStore } from './lab-store';
-import { getGpuHub } from './gpu-hub';
+import { ensureShaderKernels, getGpuHub } from './gpu-hub';
 import { getPixelClient } from './pixel-client';
 import { FrameScheduler } from './scheduler';
 import { getThemeBlock } from './theme-block';
 import { logEvent } from './log';
+
+const RUNTIME_STRINGS: Record<Locale, Record<string, string>> = {
+  zh: {
+    'lab.statusLive': 'WebGL2 实时求解',
+    'lab.statusLiveC2d': '实时物理求解',
+    'lab.statusStatic': '静态降级图（CPU 读数实时）',
+    'lab.fallback.NO_WEBGL2': '当前环境无 WebGL2，已切换高清降级图，控件与物理读数仍由 CPU 实时驱动。',
+    'lab.fallback.CHUNK_LOAD': '实验台模块加载失败，已保留静态预览与默认读数。',
+    'lab.fallback.SHADER_COMPILE': '着色器编译异常，已安全切换至静态预览。',
+    'lab.fallback.CONTEXT_LOST': 'WebGL2 上下文短暂丢失，正在恢复…',
+    'lab.fallback.CONTEXT_LOST_REPEAT': 'GPU 上下文连续丢失，本会话已稳定降级为静态模式。',
+    'lab.fallback.LAB_EXCEPTION': '实验台渲染异常，已安全隔离并保留读数。',
+    'lab.fallback.WORKER_FAILED': '像素计算线程超时，已保留上一帧画面。',
+  },
+  en: {
+    'lab.statusLive': 'WebGL2 Live Solver',
+    'lab.statusLiveC2d': 'Live Physics Solver',
+    'lab.statusStatic': 'Static Fallback (Live CPU Readouts)',
+    'lab.fallback.NO_WEBGL2': 'WebGL2 is unavailable here; showing high-resolution fallback imagery while CPU readouts remain live.',
+    'lab.fallback.CHUNK_LOAD': 'Failed to load interactive lab module; showing static preview and SSR readouts.',
+    'lab.fallback.SHADER_COMPILE': 'Shader compilation failed; switched safely to static preview.',
+    'lab.fallback.CONTEXT_LOST': 'WebGL2 context lost temporarily; attempting recovery…',
+    'lab.fallback.CONTEXT_LOST_REPEAT': 'Repeated GPU context loss detected; locked to static mode for this session.',
+    'lab.fallback.LAB_EXCEPTION': 'Interactive lab encountered an error and has been safely isolated.',
+    'lab.fallback.WORKER_FAILED': 'Pixel worker timed out; preserving last valid frame.',
+  },
+};
 
 const CAPS_KEY = 'ptp:caps:v1';
 const HANDOFF_KEY = 'ptp:labstate:v1';
@@ -122,7 +149,8 @@ function readAndConsumeHandoff(): Partial<Record<LabId, { params: Record<string,
 
 export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRuntimeController {
   const tier = detectCapabilityTier();
-  const t = getTranslator(locale);
+  const dict: Record<string, string> = RUNTIME_STRINGS[locale];
+  const t = (key: I18nKey): string => dict[key] ?? RUNTIME_STRINGS[locale][key] ?? key;
   const handoff = readAndConsumeHandoff();
   let currentTheme: ThemeMode = initialTheme;
 
@@ -336,15 +364,23 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     const canvas = inst.root.querySelector<HTMLCanvasElement>('[data-lab-canvas]');
     let surface: RenderSurface | null = null;
     if (needsGl && canvas) {
-      surface = hub.acquireSurface({
-        labId: inst.labId,
-        canvas,
-        blend: 'normal',
-      });
-      if (!surface) {
-        enterFallback(inst, 'NO_WEBGL2');
-        return;
+      if (canvas.dataset.isoGl === 'true') {
+        if (tier === 'static' || hub.state === 'failed') {
+          enterFallback(inst, 'NO_WEBGL2');
+          return;
+        }
+      } else {
+        surface = hub.acquireSurface({
+          labId: inst.labId,
+          canvas,
+          blend: 'normal',
+        });
+        if (!surface) {
+          enterFallback(inst, 'NO_WEBGL2');
+          return;
+        }
       }
+      await ensureShaderKernels();
     }
     inst.surface = surface;
 
@@ -377,7 +413,9 @@ export function initLabRuntime(locale: Locale, initialTheme: ThemeMode): LabRunt
     }
 
     const badge = inst.root.querySelector<HTMLElement>('[data-lab-badge]');
-    if (badge) badge.textContent = t('lab.statusLive');
+    if (badge) {
+      badge.textContent = needsGl ? t('lab.statusLive') : t('lab.statusLiveC2d');
+    }
     transition(inst, 'ready', 'MOUNT_OK');
 
     scheduler.register({

@@ -1,7 +1,13 @@
 import { parse } from 'yaml';
 import { REFERENCE_SHOT } from '@ptp/physics';
-import referencesRaw from './references.yaml?raw';
-import glossaryRaw from './glossary.yaml?raw';
+import referencesBaseRaw from './references.yaml?raw';
+import referencesM2Raw from './refs/m2.yaml?raw';
+import referencesM3Raw from './refs/m3.yaml?raw';
+import referencesM4Raw from './refs/m4.yaml?raw';
+import glossaryBaseRaw from './glossary.yaml?raw';
+import glossaryM2Raw from './glossary/m2.yaml?raw';
+import glossaryM3Raw from './glossary/m3.yaml?raw';
+import glossaryM4Raw from './glossary/m4.yaml?raw';
 
 export interface ReferenceEntry {
   readonly id: string;
@@ -25,9 +31,46 @@ export interface GlossaryEntry {
 let cachedRefs: readonly ReferenceEntry[] | null = null;
 let cachedGlossary: readonly GlossaryEntry[] | null = null;
 
+function parseYamlList<T>(raw: string): T[] {
+  const parsed = parse(raw) as unknown;
+  return Array.isArray(parsed) ? (parsed as T[]) : [];
+}
+
+function mergeById<T extends { readonly id: string }>(
+  batches: readonly (readonly T[])[],
+  mergeItem?: (prev: T, next: T) => T,
+): readonly T[] {
+  const order: string[] = [];
+  const map = new Map<string, T>();
+  for (const batch of batches) {
+    for (const entry of batch) {
+      const existing = map.get(entry.id);
+      if (existing) {
+        map.set(entry.id, mergeItem ? mergeItem(existing, entry) : entry);
+      } else {
+        order.push(entry.id);
+        map.set(entry.id, entry);
+      }
+    }
+  }
+  return order.map((id) => map.get(id)!);
+}
+
 export function loadReferences(): readonly ReferenceEntry[] {
   if (!cachedRefs) {
-    cachedRefs = parse(referencesRaw) as ReferenceEntry[];
+    cachedRefs = mergeById<ReferenceEntry>(
+      [
+        parseYamlList<ReferenceEntry>(referencesBaseRaw),
+        parseYamlList<ReferenceEntry>(referencesM2Raw),
+        parseYamlList<ReferenceEntry>(referencesM3Raw),
+        parseYamlList<ReferenceEntry>(referencesM4Raw),
+      ],
+      (prev, next) => ({
+        ...prev,
+        ...next,
+        chapters: Array.from(new Set([...prev.chapters, ...next.chapters])),
+      }),
+    );
   }
   return cachedRefs;
 }
@@ -36,7 +79,7 @@ export function getReferenceById(id: string): ReferenceEntry {
   const list = loadReferences();
   const found = list.find((entry) => entry.id === id);
   if (!found) {
-    throw new Error(`Unknown citation id "${id}" in references.yaml`);
+    throw new Error(`Unknown citation id "${id}" in references registry`);
   }
   return found;
 }
@@ -45,14 +88,19 @@ export function getReferenceIndex(id: string): number {
   const list = loadReferences();
   const idx = list.findIndex((entry) => entry.id === id);
   if (idx < 0) {
-    throw new Error(`Unknown citation id "${id}" in references.yaml`);
+    throw new Error(`Unknown citation id "${id}" in references registry`);
   }
   return idx + 1;
 }
 
 export function loadGlossary(): readonly GlossaryEntry[] {
   if (!cachedGlossary) {
-    cachedGlossary = parse(glossaryRaw) as GlossaryEntry[];
+    cachedGlossary = mergeById<GlossaryEntry>([
+      parseYamlList<GlossaryEntry>(glossaryBaseRaw),
+      parseYamlList<GlossaryEntry>(glossaryM2Raw),
+      parseYamlList<GlossaryEntry>(glossaryM3Raw),
+      parseYamlList<GlossaryEntry>(glossaryM4Raw),
+    ]);
   }
   return cachedGlossary;
 }
@@ -60,7 +108,7 @@ export function loadGlossary(): readonly GlossaryEntry[] {
 export function getGlossaryTerm(id: string): GlossaryEntry {
   const found = loadGlossary().find((entry) => entry.id === id);
   if (!found) {
-    throw new Error(`Unknown glossary term id "${id}" in glossary.yaml`);
+    throw new Error(`Unknown glossary term id "${id}" in glossary registry`);
   }
   return found;
 }

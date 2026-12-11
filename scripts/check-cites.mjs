@@ -3,8 +3,30 @@ import path from 'node:path';
 import { parse } from 'yaml';
 
 const ROOT = process.cwd();
-const REFS_PATH = path.join(ROOT, 'site/src/content/references.yaml');
-const refs = parse(readFileSync(REFS_PATH, 'utf8'));
+const CONTENT_DIR = path.join(ROOT, 'site/src/content');
+
+function loadAllReferences() {
+  const files = [
+    path.join(CONTENT_DIR, 'references.yaml'),
+    path.join(CONTENT_DIR, 'refs/m2.yaml'),
+    path.join(CONTENT_DIR, 'refs/m3.yaml'),
+    path.join(CONTENT_DIR, 'refs/m4.yaml'),
+  ];
+  const byId = new Map();
+  for (const file of files) {
+    if (!existsSync(file)) continue;
+    const parsed = parse(readFileSync(file, 'utf8'));
+    if (!Array.isArray(parsed)) continue;
+    for (const entry of parsed) {
+      if (entry && typeof entry.id === 'string') {
+        byId.set(entry.id, entry);
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
+const refs = loadAllReferences();
 const refIds = new Set(refs.map((r) => r.id));
 
 function* walk(dir) {
@@ -24,7 +46,7 @@ for (const file of walk(path.join(ROOT, 'site/src'))) {
   const rel = path.relative(ROOT, file);
   const src = readFileSync(file, 'utf8');
 
-  // Check every <Cite id="..."> resolves in references.yaml
+  // Check every <Cite id="..."> resolves in references registry
   for (const [, id] of src.matchAll(/<Cite\b[^>]*\bid=["']([^"']+)["']/g)) {
     citeCount += 1;
     if (!refIds.has(id)) {
@@ -58,7 +80,7 @@ const chapterFiles = existsSync(zhChaptersDir)
   ? readdirSync(zhChaptersDir).filter((f) => f.endsWith('.mdx'))
   : [];
 if (chapterFiles.length >= 9 && refs.length < 40) {
-  errors.push(`references.yaml has ${refs.length} entries; >= 40 required when all 9 chapters are present.`);
+  errors.push(`references registry has ${refs.length} entries; >= 40 required when all 9 chapters are present.`);
 }
 
 if (errors.length > 0) {

@@ -1,0 +1,55 @@
+---
+import ChapterLayout from '../../layouts/ChapterLayout.astro';
+import { CHAPTERS } from '../../content/chapters';
+import { getTranslator, withBase } from '../../i18n/index';
+import type { TocItem } from '../../components/TocSidebar.astro';
+
+interface ChapterMdxModule {
+  default: unknown;
+  frontmatter: {
+    slug: string;
+    chapter: number;
+    kicker: string;
+    title: string;
+    lead: string;
+    toc: readonly TocItem[];
+  };
+}
+
+export async function getStaticPaths() {
+  const modules = import.meta.glob<ChapterMdxModule>('../../content/chapters/en/*.mdx', { eager: true });
+  return Object.values(modules).map((mod) => ({
+    params: { chapter: mod.frontmatter.slug },
+    props: { mod },
+  }));
+}
+
+const { mod } = Astro.props as { mod: ChapterMdxModule };
+const Content = mod.default as any;
+const fm = mod.frontmatter;
+const t = getTranslator('en');
+
+const idx = CHAPTERS.findIndex((c) => c.slug === fm.slug);
+const prevMeta = idx > 0 ? CHAPTERS[idx - 1] : undefined;
+const nextMeta = idx >= 0 && idx + 1 < CHAPTERS.length ? CHAPTERS[idx + 1] : undefined;
+
+const prev = prevMeta?.implemented
+  ? { href: withBase(`en/${prevMeta.slug}/`), label: `CH.${prevMeta.code} ${t(prevMeta.titleKey)}` }
+  : { href: withBase('en/'), label: t('nav.atlas') };
+
+const next = nextMeta?.implemented
+  ? { href: withBase(`en/${nextMeta.slug}/`), label: `CH.${nextMeta.code} ${t(nextMeta.titleKey)}` }
+  : { href: withBase('en/references/'), label: t('nav.references') };
+---
+<ChapterLayout
+  title={fm.title}
+  kicker={fm.kicker}
+  lead={fm.lead}
+  locale="en"
+  fontBundle={fm.slug}
+  toc={fm.toc}
+  prev={prev}
+  next={next}
+>
+  <Content />
+</ChapterLayout>

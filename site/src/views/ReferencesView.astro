@@ -1,6 +1,7 @@
 ---
 import type { Locale } from '@ptp/lab-contract';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { CHAPTERS } from '../content/chapters';
 import { loadReferences } from '../content/loaders';
 import { getTranslator, withBase } from '../i18n/index';
 
@@ -12,6 +13,15 @@ const { locale } = Astro.props;
 const t = getTranslator(locale);
 const refs = loadReferences();
 const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('specimen/');
+const chapterHrefByCode = new Map<string, string>();
+for (const ch of CHAPTERS) {
+  if (ch.implemented) {
+    chapterHrefByCode.set(
+      `ch${ch.code}`,
+      locale === 'en' ? withBase(`en/${ch.slug}/`) : withBase(`${ch.slug}/`),
+    );
+  }
+}
 ---
 <BaseLayout
   title={t('refs.title')}
@@ -40,11 +50,16 @@ const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('spec
           {ref.chapters.length > 0 && (
             <p class="ptp-ref-links ptp-mono">
               {t('refs.citedIn')}:
-              {ref.chapters.map((ch) => (
-                ch === 'specimen'
-                  ? <a href={specimenHref}>M0 Specimen</a>
-                  : <span class="ptp-ref-chip">{ch.toUpperCase()}</span>
-              ))}
+              {ref.chapters.map((ch) => {
+                if (ch === 'specimen') {
+                  return <a class="ptp-ref-chip ptp-ref-link" href={specimenHref}>M0 Specimen</a>;
+                }
+                const chHref = chapterHrefByCode.get(ch.toLowerCase());
+                if (chHref) {
+                  return <a class="ptp-ref-chip ptp-ref-link" href={chHref}>{ch.toUpperCase()}</a>;
+                }
+                return <span class="ptp-ref-chip">{ch.toUpperCase()}</span>;
+              })}
             </p>
           )}
         </div>
@@ -107,19 +122,21 @@ const specimenHref = locale === 'en' ? withBase('en/specimen/') : withBase('spec
     gap: 0.4rem;
   }
 
-  .ptp-ref-links a {
-    color: var(--accent-signal);
-    text-decoration: none;
-  }
-
-  .ptp-ref-links a:hover {
-    text-decoration: underline;
-  }
-
   .ptp-ref-chip {
-    padding: 0.08rem 0.4rem;
+    padding: 0.08rem 0.45rem;
     border-radius: var(--radius-sm);
     background: var(--surface-2);
     border: 1px solid var(--border-subtle);
+  }
+
+  .ptp-ref-link {
+    color: var(--accent-signal);
+    text-decoration: none;
+    border-color: var(--border-hairline);
+  }
+
+  .ptp-ref-link:hover {
+    border-color: var(--accent-optical);
+    color: var(--accent-optical);
   }
 </style>

@@ -1,3 +1,7 @@
+import { m2Zh } from './batches/m2.zh';
+import { m3Zh } from './batches/m3.zh';
+import { m4Zh } from './batches/m4.zh';
+
 export const zh = {
   'site.title': '光子到像素',
   'site.subtitle': '现代数字相机全链路交互图谱',
@@ -119,6 +123,9 @@ export const zh = {
   'ch.8.sub': '频域多帧对齐、双边降噪与 AgX / ACES',
   'ch.9.title': '编码压缩、Gain Map 与屏幕发光闭环',
   'ch.9.sub': 'YCbCr 4:2:0、JPEG DCT、UltraHDR 与子像素',
+  ...m2Zh,
+  ...m3Zh,
+  ...m4Zh,
 } as const;
 
 export type I18nKey = keyof typeof zh;

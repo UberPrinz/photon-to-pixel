@@ -10,6 +10,9 @@ import type {
   ReadoutItem,
 } from '@ptp/lab-contract';
 import type { I18nKey } from '../i18n/zh';
+import { LOADERS_M2 } from './registry-m2';
+import { LOADERS_M3 } from './registry-m3';
+import { LOADERS_M4 } from './registry-m4';
 
 export interface AnyLabManifest {
   readonly id: LabId;
@@ -33,16 +36,10 @@ export interface LabModule {
 
 /**
  * Lazy client-only dynamic import map so offscreen labs are never loaded on initial paint.
+ * Merged from M2/M3/M4 batch modules for conflict-free parallel chapter delivery.
  */
 export const LAB_LOADERS: Partial<Record<LabId, () => Promise<LabModule>>> = {
-  'ch2.airy-mtf': async () => {
-    const [m, v] = await Promise.all([
-      import('./ch2.airy-mtf/manifest'),
-      import('./ch2.airy-mtf/view'),
-    ]);
-    return {
-      manifest: m.manifest as unknown as AnyLabManifest,
-      createView: v.createView as unknown as LabModule['createView'],
-    };
-  },
+  ...LOADERS_M2,
+  ...LOADERS_M3,
+  ...LOADERS_M4,
 };

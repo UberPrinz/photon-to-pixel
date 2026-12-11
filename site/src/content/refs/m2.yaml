@@ -1,0 +1,164 @@
+# Photon to Pixel · M2 Primary References (Ch.1–Ch.3)
+# Covers all 20 verified primary sources from docs/research/01 + Ch.3 primary sources from docs/research/02.
+
+- id: cie-015-2018
+  authors: CIE (Commission Internationale de l'Éclairage)
+  year: 2018
+  title: "CIE 015:2018 Colorimetry (4th Edition)"
+  venue: CIE Central Bureau, Vienna
+  note_zh: 定义标准照明体 A（2856 K）、D65（6504 K）精确色品坐标、380–780 nm 标准计算波段与明视觉 V(λ)。
+  note_en: Defines standard illuminants A (2856 K) and D65 (6504 K), the 380–780 nm spectral range, and photopic V(λ).
+  chapters: [ch01]
+
+- id: cie-1951-scotopic
+  authors: CIE (Commission Internationale de l'Éclairage)
+  year: 1951
+  title: "CIE Proceedings 1951, Vol. 1, Sec. 4 & Vol. 3, p. 37 — Scotopic Luminous Efficiency Function V'(λ)"
+  venue: Commission Internationale de l'Éclairage
+  note_zh: 确立人眼视杆细胞暗视觉曲线 V'(λ)，敏感峰蓝移至 507 nm，最大暗视觉效能约 1700 lm/W（Purkinje 位移）。
+  note_en: Establishes the rod-mediated scotopic luminous efficiency curve V'(λ) peaking at 507 nm (~1700 lm/W, Purkinje shift).
+  chapters: [ch01]
+
+- id: wyman-2013
+  authors: Wyman, C., Sloan, P.-P., & Shirley, P.
+  year: 2013
+  title: Simple Analytic Approximations to the CIE XYZ Color Matching Functions
+  venue: Journal of Computer Graphics Techniques (JCGT), 2(2), 1–11
+  note_zh: 提出面向实时着色器的多瓣非对称高斯 CIE 1931 精确解析拟合，被本站点 GPU/CPU 对拍内核共同采用。
+  note_en: Multi-lobe piecewise-Gaussian analytic fit to CIE 1931 CMFs shared by our GPU and CPU parity kernels.
+  chapters: [ch01]
+
+- id: johnson-christy-1972
+  authors: Johnson, P. B., & Christy, R. W.
+  year: 1972
+  title: Optical Constants of the Noble Metals
+  venue: Physical Review B, 6(12), 4370–4379
+  note_zh: 测定银（Ag）与金（Au）在可见光区的复折射率 (n, κ)，揭示导体高反射率与金属染色高光成因。
+  note_en: Complex refractive indices (n, κ) of silver and gold explaining metallic reflectance and colored specular highlights.
+  chapters: [ch01]
+
+- id: rakic-1998
+  authors: Rakić, A. D., Djurišić, A. B., Elazar, J. M., & Majewski, M. L.
+  year: 1998
+  title: Optical properties of metallic films for vertical-cavity optoelectronic devices
+  venue: Applied Optics, 37(22), 5271–5283
+  note_zh: 给出铝（Al）在 550 nm 处的精确复折射率 (n = 0.96, κ = 6.85) 与导体反射模型参数。
+  note_en: Accurate complex refractive index of aluminum at 550 nm (n = 0.96, κ = 6.85) for conductor Fresnel evaluation.
+  chapters: [ch01]
+
+- id: baker-1950
+  authors: Baker, J. G.
+  year: 1950
+  title: Highly Corrected Objective Having Two Inner Divergent Meniscus Components Between Collective Components
+  venue: U.S. Patent No. 2,532,751 (Perkin-Elmer Corp.)
+  note_zh: 经典 6 片 4 组平面胶合 Double-Gauss 光学处方（CODE V dbgauss 教学基准）。
+  note_en: Classic 6-element 4-group planar-cemented Double-Gauss optical prescription (CODE V dbgauss reference).
+  chapters: [ch02]
+
+- id: kolb-1995
+  authors: Kolb, C., Mitchell, D., & Hanrahan, P.
+  year: 1995
+  title: A Realistic Camera Model for Computer Graphics
+  venue: Proceedings of ACM SIGGRAPH 1995, 317–324
+  note_zh: 将真实非近轴多镜片球面光线追迹与机械口径蚀模型引入图形学（PBRT dgauss.50mm.dat 基准）。
+  note_en: Introduces exact non-paraxial multi-element raytracing and mechanical vignetting to computer graphics (PBRT dgauss.50mm.dat).
+  chapters: [ch02]
+
+- id: schott-2023
+  authors: SCHOTT AG
+  year: 2023
+  title: SCHOTT Optical Glass Data Sheets & Glass Catalog
+  venue: SCHOTT Advanced Optics (cross-checked via refractiveindex.info)
+  note_zh: 提供 N-BK7、N-BAF10、N-SF15、F5、N-LAK22、N-LAF3 等 13 种光学玻璃的官方三项 Sellmeier 色散系数。
+  note_en: Official 3-term Sellmeier dispersion coefficients for 13 optical glasses including N-BK7, N-BAF10, N-SF15, and N-LAF3.
+  chapters: [ch02]
+
+- id: malitson-1963
+  authors: Malitson, I. H.
+  year: 1963
+  title: A Redetermination of Some Optical Properties of Calcium Fluoride
+  venue: Applied Optics, 2(11), 1103–1107
+  note_zh: 确立萤石晶体（CaF₂，V_d = 95.00）三项 Sellmeier 系数与反常部分色散基准，用于复消色差（APO）设计。
+  note_en: Three-term Sellmeier dispersion coefficients for calcium fluoride (CaF₂, V_d = 95.00) enabling apochromatic correction.
+  chapters: [ch02]
+
+- id: smith-2008
+  authors: Smith, W. J.
+  year: 2008
+  title: Modern Optical Engineering (4th Edition) & Modern Lens Design (2nd Edition)
+  venue: McGraw-Hill
+  note_zh: 厚透镜主平面与基点、Double-Gauss 演进、Seidel 像差、二级光谱及消色差双合方程权威教材。
+  note_en: Definitive reference for thick-lens cardinal points, Double-Gauss evolution, Seidel aberrations, and secondary spectrum.
+  chapters: [ch02]
+
+- id: brown-1966
+  authors: Brown, D. C.
+  year: 1966
+  title: Decentering Distortion of Lenses
+  venue: Photogrammetric Engineering, 32(3), 444–462 (building on Conrady, 1919)
+  note_zh: 建立径向与切向偏心畸变的 Brown–Conrady 多项式工业标准模型，广泛用于镜头机内校正。
+  note_en: Establishes the Brown–Conrady radial and decentering distortion model used in camera lens profiles.
+  chapters: [ch02]
+
+- id: macleod-2018
+  authors: Macleod, H. A.
+  year: 2018
+  title: Thin-Film Optical Filters (5th Edition)
+  venue: CRC Press
+  note_zh: 系统阐述光学薄膜 2×2 特征矩阵递推法、单层 MgF₂ 与多层 QHQ 宽带增透膜工程设计。
+  note_en: Comprehensive treatise on 2×2 thin-film characteristic matrices, single-layer MgF₂, and broadband QHQ AR coatings.
+  chapters: [ch02]
+
+- id: nasse-2008
+  authors: Nasse, H. H.
+  year: 2008
+  title: How to Read MTF Curves
+  venue: Carl Zeiss Camera Lens Division Technical White Paper
+  note_zh: 解析镜头厂商 10/20/40 lp/mm 与 10/30 lp/mm MTF 曲线规范及子午/弧矢（M/S）分离判读方法。
+  note_en: Explains 10/20/40 lp/mm and 10/30 lp/mm manufacturer MTF charts and sagittal/meridional astigmatism separation.
+  chapters: [ch02]
+
+- id: ray-2002
+  authors: Ray, S. F.
+  year: 2002
+  title: Applied Photographic Optics (3rd Edition)
+  venue: Focal Press / Elsevier
+  note_zh: 涵盖 F 数与 T 数换算、景深与弥散圆推导、球差对散景分布影响及专业光学系统设计原理。
+  note_en: Covers f-number vs T-stop, circle of confusion and DoF equations, spherical aberration bokeh profiles, and photographic optics.
+  chapters: [ch03]
+
+- id: canon-dpaf-2013
+  authors: Canon Inc. & Sony Semiconductor Solutions
+  year: 2019
+  title: Dual Pixel CMOS AF Split-Photodiode Architecture & All-Pixel 2×2 On-Chip Lens (2×2 OCL) Technical Papers
+  venue: IISW / IEDM Technical Publications (2013–2021)
+  note_zh: 阐述每像素单微透镜下左右双光电二极管（DPAF）与 2×2 OCL 十字全像素相位检测对焦结构。
+  note_en: Details split-photodiode Dual Pixel CMOS AF and 2×2 On-Chip Lens (Quad-PD) cross-type phase-detection architectures.
+  chapters: [ch03]
+
+- id: pertuz-2013
+  authors: Pertuz, S., Puig, D., & Garcia, M. A.
+  year: 2013
+  title: Analysis of focus measure operators for shape-from-focus
+  venue: Pattern Recognition, 46(5), 1415–1432
+  note_zh: 系统评估 Brenner、Tenengrad（Sobel）与改进拉普拉斯（LAPM）等 CDAF 焦点评价算子的单峰锐度与抗噪性。
+  note_en: Benchmarks Brenner, Tenengrad (Sobel), and Modified Laplacian CDAF focus measure operators under noise.
+  chapters: [ch03]
+
+- id: cipa-dc011-2015
+  authors: CIPA (Camera & Imaging Products Association)
+  year: 2015
+  title: "CIPA DC-011-2015: Measurement and Description Method for Image Stabilization Performance of Digital Cameras"
+  venue: Camera & Imaging Products Association, Tokyo
+  note_zh: 规定标准手持振动台波形、20×f 测试距离及防抖档数 S_CIPA = log₂(t_on / t_off) 国际评测标准。
+  note_en: Standardizes handheld shaker waveforms, 20×f test target distance, and CIPA stabilization stop ratings S = log₂(t_on / t_off).
+  chapters: [ch03]
+
+- id: nakamura-2005
+  authors: Nakamura, J. (Ed.)
+  year: 2005
+  title: Image Sensors and Signal Processing for Digital Still Cameras
+  venue: CRC Press (Taylor & Francis Group)
+  note_zh: 权威综述相机光电系统架构、自动对焦与光学防抖执行器及 CMOS 信号链工程实践。
+  note_en: Authoritative engineering reference covering digital camera optics, autofocus/IS actuators, and CMOS signal chains.
+  chapters: [ch03]

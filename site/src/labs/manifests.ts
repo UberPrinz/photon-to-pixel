@@ -1,13 +1,17 @@
 import type { LabId } from '@ptp/lab-contract';
 import type { AnyLabManifest } from './registry';
-import { manifest as airySpecimenManifest } from './ch2.airy-mtf/manifest';
+import { MANIFESTS_M2 } from './manifests-m2';
+import { MANIFESTS_M3 } from './manifests-m3';
+import { MANIFESTS_M4 } from './manifests-m4';
 
 /**
  * Build-time SSR manifest table (imported ONLY by Astro server components).
- * Kept separate from runtime LAB_LOADERS so client shell never statically bundles lab code.
+ * Merged from M2/M3/M4 batch modules for conflict-free parallel chapter delivery.
  */
 export const LAB_MANIFESTS: Partial<Record<LabId, AnyLabManifest>> = {
-  'ch2.airy-mtf': airySpecimenManifest as unknown as AnyLabManifest,
+  ...MANIFESTS_M2,
+  ...MANIFESTS_M3,
+  ...MANIFESTS_M4,
 };
 
 export function getLabManifest(id: LabId): AnyLabManifest {

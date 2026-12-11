@@ -6,12 +6,27 @@
   },
   "specimen": {
     "file": "noto-serif-sc-specimen.woff2",
-    "uniqueChars": 147,
-    "bytes": 75384
+    "uniqueChars": 150,
+    "bytes": 76812
   },
   "references": {
     "file": "noto-serif-sc-references.woff2",
     "uniqueChars": 97,
     "bytes": 59792
+  },
+  "ch01-light-vision": {
+    "file": "noto-serif-sc-ch01-light-vision.woff2",
+    "uniqueChars": 150,
+    "bytes": 83992
+  },
+  "ch02-lens-optics": {
+    "file": "noto-serif-sc-ch02-lens-optics.woff2",
+    "uniqueChars": 164,
+    "bytes": 89816
+  },
+  "ch03-aperture-af-is": {
+    "file": "noto-serif-sc-ch03-aperture-af-is.woff2",
+    "uniqueChars": 156,
+    "bytes": 85148
   }
 }

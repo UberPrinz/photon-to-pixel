@@ -1,0 +1,102 @@
+---
+slug: ch01-light-vision
+chapter: 1
+kicker: 'CHAPTER 01 · PHOTONS, SPECTRA & HUMAN VISION'
+title: 'Chapter 1: Light & Human Vision'
+lead: 'Before a shutter ever opens, a photon leaves a flame or star, collides with skin or glass, and enters the lens. To understand how a digital camera reconstructs reality, we begin with what light carries—and how three retinal buckets trick our brain into seeing a world of color.'
+toc:
+  - { id: 's-1-1', code: '1.1', label: 'Photon Coins & Conserved Radiance' }
+  - { id: 's-1-2', code: '1.2', label: 'Blackbody Furnace: Why Hotter Looks Bluer' }
+  - { id: 's-1-3', code: '1.3', label: 'Brewster Angle & Polarized Glare Removal' }
+  - { id: 's-1-4', code: '1.4', label: 'Three Cone Buckets & Metamerism' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-1-1">
+## 1.1 Photon Coins & Conserved Radiance
+
+Picture a beam of light as a stream of energy coins of different denominations. A short-wavelength blue photon (450 nm) carries 2.76 eV of energy, whereas a red photon (650 nm) carries only 1.91 eV. For the exact same 1 watt of optical power, **red light delivers 44% more individual photons than blue light**—a quantum granularity that directly governs shot noise when we count electrons in Chapter 5<Cite id="codata-2018" locale="en" />.
+
+Throughout all nine chapters, our reference camera anchors every calculation: a <Val ref="shot.focalLength_mm" /> <Val ref="shot.fNumber" /> lens projecting onto a <Val ref="shot.sensor" /> full-frame sensor (<Val ref="shot.pixelPitch_um" /> pixel pitch) balanced for <Val ref="shot.wbK" /> daylight. Point that camera at a uniformly lit wall from 1 meter or 10 meters away: at fixed aperture and shutter speed, the metered exposure never budges. Stepping twice as far cuts the light per patch to a quarter, yet each pixel now subtends four times more wall area. The two factors cancel exactly—because <Term id="radiance-luminance" locale="en" /> is conserved along lossless rays.
+
+<Deep id="deep-1-1-radiometry" title="Deep Dive: Photon Energy, Radiometry & Photopic/Scotopic Conversion" locale="en">
+  <p>
+    Under exact CODATA 2018 SI constants, single-photon energy scales inversely with wavelength; across the 380–780 nm visible window, radiant power weighted by the CIE <Term id="photopic-scotopic" locale="en" /> curve V(λ) (peaking at 555 nm with 683 lm/W) yields human-perceived luminous flux in lumens<Cite id="codata-2018" locale="en" /><Cite id="cie-015-2018" locale="en" />.
+  </p>
+  <Formula
+    id="ch1-photon-energy"
+    tex={String.raw`E(\lambda) = \frac{hc}{\lambda} \approx \frac{1239.842\;\text{eV}\cdot\text{nm}}{\lambda}, \qquad \Phi_v = 683 \int_{380}^{780} \Phi_{e,\lambda}(\lambda)\,V(\lambda)\,\mathrm{d}\lambda`}
+    label="Single-photon quantum energy and photopic luminous flux conversion"
+  />
+  <p>
+    Below roughly 0.001 cd/m², rod photoreceptors take over with a sensitivity peak shifted to 507 nm—the Purkinje shift<Cite id="cie-1951-scotopic" locale="en" />—explaining why blue blossoms appear brighter than red ones at dusk.
+  </p>
+</Deep>
+</section>
+
+<section id="s-1-2">
+## 1.2 Blackbody Furnace: Why Hotter Looks Bluer
+
+Almost everyone adjusting white balance for the first time pauses at a paradox: artists call amber "warm" and blue "cool," yet **1850 K candlelight glows deep orange while 10000 K skylight burns crisp blue**.
+
+A blacksmith's furnace resolves the riddle. Heated matter emits a smooth <Term id="blackbody-radiation" locale="en" /> spectrum whose peak shifts steadily toward shorter wavelengths as temperature climbs. At 1850 K, the peak sits far out in the near-infrared (1566 nm), leaving visible light on a steep red-heavy slope. By 5500 K, the peak lands squarely in the middle of the visible band, balancing red, green, and blue into neutral daylight. Push to 10000 K and the peak races into ultraviolet (290 nm), leaving visible light dominated by blue and violet.
+
+<section id="s-1-3">
+### 1.3 Spectral Products, Brewster's Angle & Glare Control
+
+Objects rarely emit their own light. What enters your lens is the wavelength-by-wavelength product of the illuminant's <Term id="spd" locale="en" /> and the surface's reflectance curve. Shine a cheap white LED with a 480 nm cyan gap onto skin or fabric, and missing wavelengths can never be reflected back.
+
+Smooth dielectrics like glass and water add a directional twist governed by the <Term id="fresnel-equations" locale="en" />. Light splits into s-polarized and p-polarized components. Right at <Term id="brewster-angle" locale="en" /> (56.6° for N-BK7 glass), p-polarized reflection drops cleanly to zero, leaving glare 100% s-polarized. Rotate a circular polarizer (CPL) to block that axis and window reflections vanish instantly.
+</section>
+
+Try the three presets below—or sweep temperature and glass incidence angle—to watch the spectral product and polarized reflectance curves respond live:
+
+<Lab id="ch1.blackbody-spectrum" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-1-2-planck-fresnel" title="Deep Dive: Planck Radiation, Wien's Law & Exact Fresnel Equations" locale="en">
+  <p>
+    Ideal thermal spectral radiance follows Planck's law with peak wavelength locked by Wien's displacement constant. Dielectric reflection requires exact s- and p-polarized Fresnel amplitudes, while metals such as silver, gold, and aluminum require complex refractive indices<Cite id="born-wolf-1999" locale="en" /><Cite id="johnson-christy-1972" locale="en" /><Cite id="rakic-1998" locale="en" />.
+  </p>
+  <Formula
+    id="ch1-planck-wien"
+    tex={String.raw`B_\lambda(\lambda,T) = \frac{2hc^2}{\lambda^5}\frac{1}{\exp\!\left(\frac{hc}{\lambda k_B T}\right)-1}, \qquad \lambda_{\text{peak}} = \frac{2.8978\times 10^6\;\text{nm}\cdot\text{K}}{T}`}
+    label="Planck blackbody spectral radiance and Wien displacement peak"
+  />
+  <Formula
+    id="ch1-fresnel"
+    tex={String.raw`r_s = \frac{n_1\cos\theta_i - n_2\cos\theta_t}{n_1\cos\theta_i + n_2\cos\theta_t}, \qquad r_p = \frac{n_2\cos\theta_i - n_1\cos\theta_t}{n_2\cos\theta_i + n_1\cos\theta_t}, \qquad \theta_B = \arctan\!\left(\frac{n_2}{n_1}\right)`}
+    label="Dielectric Fresnel amplitude coefficients and Brewster's angle"
+  />
+</Deep>
+</section>
+
+<section id="s-1-4">
+## 1.4 Three Cone Buckets & Metamerism
+
+A physical spectrum lives in infinite dimensions, yet your retina does not carry a spectrometer. Instead, your fovea compresses every incoming spectrum into just three overlapping buckets—S (421 nm), M (530 nm), and L (559 nm) <Term id="cone-fundamentals" locale="en" />. Notice a classic surprise: **your L-cone peaks in yellow-green (559 nm), not red!** We perceive pure red only because retinal ganglion cells compare the difference between L and M bucket levels.
+
+Collapsing infinite wavelengths into three numbers means **two wildly different spectra can fill all three buckets to the exact same levels**—a phenomenon called <Term id="metamerism" locale="en" />. The display you are reading right now cannot emit true 580 nm yellow light; it simply mixes 630 nm red and 530 nm green LEDs to trigger the exact same L/M/S nerve response.
+
+Click the presets below to synthesize 580 nm yellow from red and green LEDs, explore the non-spectral line of purples, or flip into scotopic night vision:
+
+<Lab id="ch1.cones-metamerism" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-1-4-cie-metamer" title="Deep Dive: CIE 1931 Standard Observer, Wyman Fit & Metamer Kernel" locale="en">
+  <p>
+    Physiological cone fundamentals follow Stockman &amp; Sharpe (2000)<Cite id="stockman-sharpe-2000" locale="en" />, while standard colorimetry uses the ISO/CIE 11664-1 2° observer<Cite id="cie-11664-1" locale="en" />. Our WebGL2 chromaticity horseshoe evaluates the Wyman et al. (2013) piecewise-Gaussian analytic fit in GPU/CPU parity<Cite id="wyman-2013" locale="en" />.
+  </p>
+  <Formula
+    id="ch1-cie-xyz"
+    tex={String.raw`\begin{bmatrix}X\\Y\\Z\end{bmatrix}=\int_{380}^{780} S(\lambda)\begin{bmatrix}\bar{x}(\lambda)\\\bar{y}(\lambda)\\\bar{z}(\lambda)\end{bmatrix}\mathrm{d}\lambda, \qquad x=\frac{X}{X+Y+Z},\quad y=\frac{Y}{X+Y+Z}`}
+    label="CIE 1931 tristimulus integration and normalized xy chromaticity"
+  />
+  <p>
+    Metamerism makes trichromatic cameras and displays possible, yet breaks whenever narrow-band LEDs expose differing surface reflectances or when camera Bayer filters depart from the Luther–Ives condition—a challenge we confront in Chapter 7.
+  </p>
+</Deep>
+</section>
