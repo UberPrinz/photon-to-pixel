@@ -7,7 +7,8 @@ export type AnatomyFigureName =
   | 'fig32-pdaf'
   | 'fig33-ibis'
   | 'fig42-shutter'
-  | 'fig51-cmos';
+  | 'fig51-cmos'
+  | 'fig94-subpixel';
 
 export interface BuiltAnatomyFigure extends AnatomyBuildResult {
   readonly backSvg?: string;
@@ -38,6 +39,8 @@ export function loadAnatomyFigure(name: AnatomyFigureName): Promise<BuiltAnatomy
         return (await import('./fig42-shutter/build.mjs')).build();
       case 'fig51-cmos':
         return (await import('./fig51-cmos/build.mjs')).build() as unknown as Promise<BuiltAnatomyFigure>;
+      case 'fig94-subpixel':
+        return (await import('./fig94-subpixel/build.mjs')).build();
       default:
         throw new Error(`Unknown Anatomy figure: ${String(name)}`);
     }

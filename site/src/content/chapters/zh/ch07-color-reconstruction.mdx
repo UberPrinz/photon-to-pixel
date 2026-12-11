@@ -1,0 +1,128 @@
+---
+slug: ch07-color-reconstruction
+chapter: 7
+kicker: 'CHAPTER 07 · WHITE BALANCE, DEMOSAICING, CCM & 3D LUT'
+title: '第 7 章：白平衡、去马赛克、CCM 与 3D LUT'
+lead: '穿过前端预处理之后，传感器里躺着的依然只是一张单通道灰度马赛克——发绿、发灰、毫无“照片味”。本章亲手将它推过自动白平衡、四档去马赛克、DNG 色彩校正矩阵与四面体 3D LUT，见证冰冷 RAW 阵列复活为全彩影像。'
+toc:
+  - { id: 's-7-1', code: '7.1', label: '自动白平衡陷阱与粉红高光解剖' }
+  - { id: 's-7-2', code: '7.2', label: '去马赛克四档演进与频域摩尔纹' }
+  - { id: 's-7-3', code: '7.3', label: 'Luther–Ives 条件、Bradford 与 CCM 噪声天平' }
+  - { id: 's-7-4', code: '7.4', label: '3D LUT 四面体插值与 8 步 RAW→ISP 总装' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-7-1">
+## 7.1 自动白平衡陷阱与粉红高光解剖
+
+同一张白纸，在 **2850 K 钨丝灯**下反射出浓重的橙黄光，在正午日光（<Val ref="shot.wbK" />）下却呈纯白。人类大脑自带强大的 <Term id="color-constancy" locale="zh" />，自动帮我们扣掉环境色偏；但硅芯片没有常识，它老老实实地把钨丝灯拍得发黄、把绿通道原本最灵敏的日光 RAW 拍得一片惨绿。
+
+相机的第一把手术刀是**自动白平衡（AWB）**：先从画面里猜出光源颜色，再把红蓝通道按比例乘回绿通道的基准。然而所有统计猜法都有死穴——**灰世界（Gray World）**假设整幅画平均起来是中性灰，一旦你对着一大面红砖墙或绿草地拍照，它就会把红墙狠狠拉成青灰；**Max-RGB**假设最亮点一定是白点，遇到没有白色物体的木桌静物也会失手。
+
+更隐蔽的数学灾难发生在过曝的天空云朵与灯泡上：<Term id="magenta-clipping" locale="zh" />。因为传感器绿像素最灵敏，在 1.4× 满阱的强光下，**绿通道率先撞到 1.00 满阱天花板被硬件截断**，红蓝通道却还没满；紧接着白平衡乘法把红蓝再拉高 1.92× 与 1.54×，原本纯白的云朵瞬间变成了刺眼的洋红 / 粉红色！在下方实验台点击三个预设，观察满阱水位柱如何触发粉红高光并一键救回：
+
+<Lab id="ch7.awb-magenta" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-7-1-awb" title="展开：Minkowski p-范数统一框架、McCamy 色温多项式与高光恢复" locale="zh">
+  <p>
+    Finlayson &amp; Trezzi（2004）证明 Buchsbaum（1980）的灰世界（p=1）、Shades of Gray（p≈6）与 Land（1977）的 Retinex / Max-RGB（p→∞）本质上是同一条 Minkowski p-范数估计算子；候选光源经黑体轨迹约束后，可由 McCamy（1992）显式三次多项式映射为相关色温 CCT（误差 &lt; 2 K）<Cite id="buchsbaum-1980" locale="zh" /><Cite id="land-1977" locale="zh" /><Cite id="finlayson-trezzi-2004" locale="zh" /><Cite id="mccamy-1992" locale="zh" />。
+  </p>
+  <Formula
+    id="ch7-awb-minkowski"
+    tex={String.raw`e_c(p) = \left(\frac{1}{N}\sum_{i\in\Omega} I_{c,i}^{\,p}\right)^{1/p}, \qquad g_R = \frac{e_G}{e_R},\quad g_G = 1,\quad g_B = \frac{e_G}{e_B}`}
+    label="Minkowski p-范数光源估计与绿色锚定白平衡增益"
+  />
+  <Formula
+    id="ch7-mccamy"
+    tex={String.raw`n = \frac{x - 0.3320}{y - 0.1858}, \qquad \text{CCT}(x,y) = -449\,n^3 + 3525\,n^2 - 6823.3\,n + 5520.33`}
+    label="McCamy (1992) 相关色温显式三次公式"
+  />
+  <p>
+    工程上的高光恢复分三档：安全白点截断直接钳位至 min(g_R, g_G, g_B) 杜绝粉红但牺牲高光纹理；亮度保真消色保留未饱和通道梯度并向中性白过渡；跨通道色比重建则借邻域未饱和色比反推被削顶的绿通道真值。
+  </p>
+</Deep>
+</section>
+
+<section id="s-7-2">
+## 7.2 去马赛克四档演进与频域摩尔纹
+
+每颗 CMOS 像素头顶只戴着红、绿、蓝三顶滤色片中的一顶（RGGB 拜耳阵列），意味着此时每个像素都**缺了整整三分之二的颜色信息**。把单通道马赛克插值补全为三通道彩图的过程，叫做 <Term id="demosaicing" locale="zh" />。
+
+为什么这步看起来简单的“填空题”成了图像质量的分水岭？把 Bayer 阵列放进二维傅里叶频谱里一看便知：**它本质上是用一张灰度图同时搬运中心的亮度信号 L、四角的绿-品红载波 C₁ 与边中点的红-蓝载波 C₂**。当西装斜纹或西门子星中心的高频黑白条纹超过空间带宽，纯黑白亮度能量就会冲进色度载波地盘，被误解调成一片绚烂诡异的 <Term id="color-moire" locale="zh" />；而若用简单的双线性平均跨越锐利黑白边缘，相邻的红行与蓝行会交替错色，拉出一排锯齿状的 <Term id="zipper-effect" locale="zh" />。
+
+从最近邻、3×3 双线性、Malvar–He–Cutler 5×5 拉普拉斯梯度校正，再到 Hamilton–Adams 沿边缘平行方向插值，算法每升一档，边缘拉链与彩虹伪色便退散一分。拖动下方擂台的卷帘与 20× 放大镜，并观察右侧实时 2D FFT 频谱变化：
+
+<Lab id="ch7.demosaic-arena" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-7-2-demosaic" title="展开：Bayer 频谱载波分解、Malvar 5×5 核与 Hamilton–Adams 方向梯度" locale="zh">
+  <p>
+    Bayer（1976）采用 50% 梅花棋盘格绿采样匹配人眼亮度敏感度；Alleysson 等人（2005）精确推导出 CFA 的频谱调制公式；Malvar、He &amp; Cutler（2004）与 Getreuer（2011）用四枚带高频拉普拉斯校正的 5×5 线性核取得 +5.5 dB PSNR 跃升；而 Hamilton &amp; Adams（1997）与 Hirakawa &amp; Parks（2005, AHD）则通过水平/垂直方向梯度判定在色差域彻底消灭拉链效应<Cite id="bayer-1976" locale="zh" /><Cite id="alleysson-2005" locale="zh" /><Cite id="malvar-2004" locale="zh" /><Cite id="getreuer-2011" locale="zh" /><Cite id="hamilton-adams-1997" locale="zh" /><Cite id="hirakawa-parks-2005" locale="zh" />。
+  </p>
+  <Formula
+    id="ch7-alleysson"
+    tex={String.raw`I_{\text{CFA}}(y,x) = \frac{R+2G+B}{4} + \frac{-R+2G-B}{4}(-1)^{x+y} + \frac{R-B}{4}\big((-1)^x + (-1)^y\big)`}
+    label="Alleysson et al. (2005) Bayer CFA 空频调制分解式"
+  />
+  <Formula
+    id="ch7-hamilton-adams"
+    tex={String.raw`\Delta H = |G_{r,c-1}-G_{r,c+1}| + |2R_{r,c}-R_{r,c-2}-R_{r,c+2}|, \quad \Delta V = |G_{r-1,c}-G_{r+1,c}| + |2R_{r,c}-R_{r-2,c}-R_{r+2,c}|`}
+    label="Hamilton–Adams 一阶绿梯度与二阶色差拉普拉斯方向判据"
+  />
+</Deep>
+</section>
+
+<section id="s-7-3">
+## 7.3 Luther–Ives 条件、Bradford 与 CCM 噪声天平
+
+哪怕白平衡精准拉正了灰色、去马赛克也无比锐利，刚出炉的画面依旧发灰发泥——红苹果偏暗、绿草地寡淡。为什么？因为实用 CMOS 传感器为了在弱光下多收光子，必须把红、绿、蓝有机滤色片做得**宽而重叠**（红滤片吞进了大量黄绿光，绿滤片同时漏进红蓝），严格违背了无同色异谱误差的 <Term id="luther-ives" locale="zh" />。
+
+为了把混在一起的色彩“解耦”回人眼看到的鲜活世界，ISP 引入了一枚 3×3 的 <Term id="ccm" locale="zh" />：对角线大于 1、非对角线为负，相当于用“2×红 − 0.8×绿”做跨通道减法，并死守**每行之和恒等于 1** 以保证中性灰绝不偏色。
+
+但物理学在这里亮出了最锋利的账单：**减法能抵消信号串扰，却绝不会抵消随机噪声——负号平方之后全是正号！** 当你把 CCM 饱和度系数拉大，暗部噪声方差会按系数平方和成倍暴涨。试着把下方实验台的 CCM 解耦强度推到 1.5×，看着 24 色卡变鲜艳的同时，下方暗部色条里的彩色噪点瞬间炸裂：
+
+<Lab id="ch7.ccm-noise" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-7-3-ccm" title="展开：DNG 1.7 双照明体插值、Bradford 色适应与 CCM 噪声方差放大" locale="zh">
+  <p>
+    按照 Luther（1927）与 Ives（1915）准则，偏离人眼配色函数的滤色片必须依照明体色温标定色彩矩阵。Adobe DNG 1.7（2023）对 StdA（2856 K）与 D65（6504 K）双矩阵做倒色温（Mired）插值，再经 Lam（1985）的 <Term id="bradford-cat" locale="zh" /> 将白点转入 D50 PCS 并最终映射至 Linear sRGB、Display P3、Rec.2020 或 ACEScg（标准评估采用 McCamy 1976 24 色 ColorChecker）<Cite id="luther-ives-1927" locale="zh" /><Cite id="adobe-dng-1-7" locale="zh" /><Cite id="lam-1985-bradford" locale="zh" /><Cite id="iec-61966-2-1" locale="zh" /><Cite id="itu-bt2020-2015" locale="zh" /><Cite id="ampas-acescg-2015" locale="zh" /><Cite id="mccamy-colorchecker-1976" locale="zh" />。
+  </p>
+  <Formula
+    id="ch7-dng-bradford"
+    tex={String.raw`w_1 = \mathrm{clamp}\!\left(\frac{T^{-1}-T_2^{-1}}{T_1^{-1}-T_2^{-1}},\,0,\,1\right), \qquad \mathbf{M}_{\text{CAT}} = \mathbf{M}_{\text{B}}^{-1}\,\mathrm{diag}\!\left(\frac{\boldsymbol{\rho}_d}{\boldsymbol{\rho}_s}\right)\mathbf{M}_{\text{B}}`}
+    label="DNG 双照明体倒色温插值与 Bradford 锥响应色适应变换"
+  />
+  <Formula
+    id="ch7-ccm-noise"
+    tex={String.raw`\sum_{j=1}^{3} m_{ij} = 1, \qquad \mathrm{Var}(y_i) = \sum_{j=1}^{3} m_{ij}^2\,\sigma_j^2 \;\xrightarrow{\text{等方差}}\; \left(\sum_{j=1}^{3} m_{ij}^2\right)\sigma^2`}
+    label="CCM 中性灰行和约束与三通道独立噪声方差放大因子"
+  />
+</Deep>
+</section>
+
+<section id="s-7-4">
+## 7.4 3D LUT 四面体插值与 8 步 RAW→ISP 总装
+
+3×3 矩阵只能做全局刚性旋转——它没法做到“高光暖黄、阴影青蓝、同时牢牢锁住人像肤色不偏”。这就是为什么所有相机内建胶片模拟与电影调色最终都依赖 <Term id="lut-3d" locale="zh" />：一张把 `[0,1]³` 色彩立方体离散为 17×17×17 格点的非线性三维变形表。
+
+格点之间的插值藏着一条决定“廉价滤镜”还是“影院质感”的分水岭：**三线性插值**把小立方体全部 8 个顶点混在一起，周边色彩的扭曲会渗进中间的中性灰；而工业黄金标准 <Term id="tetrahedral-interp" locale="zh" /> 沿着主灰阶对角线把立方体精准剖成 6 个共轴四面体，每次只查 4 个顶点，**无论色彩如何张扬，中性灰轴永远零串色！**
+
+下方是全章压轴的 **8-Pass GPU RAW→ISP 总装显微镜**：从冰冷的 14-bit 拜耳马赛克起步，一步步点亮 BLC → DPC → LSC → AWB → Malvar 去马赛克 → CCM → 3D LUT → sRGB，点击画布任意位置即可用双精度 CPU 探针实时查看该像素穿越 8 道工序的精确数值流：
+
+<Lab id="ch7.lut-isp-pipeline" locale="zh" surfaceKind="cavity" />
+
+<Deep id="deep-7-4-lut" title="展开：3D LUT 六四面体剖分重心公式与端到端模块化 ISP 架构" locale="zh">
+  <p>
+    Sakamoto &amp; Itooka（1981）与 Kasson 等人（1995）确立了 3D LUT 六四面体沿中性灰轴剖分规范；完整模块化 RAW→sRGB 管线的工程顺序与校验基准参见 Ramanath 等人（2005）与 Karaimer &amp; Brown（2016）<Cite id="sakamoto-1981-lut" locale="zh" /><Cite id="karaimer-brown-2016" locale="zh" /><Cite id="ramanath-2005" locale="zh" />。
+  </p>
+  <Formula
+    id="ch7-tetrahedral"
+    tex={String.raw`C_{\text{tetra}} = (1 - d_a)C_{000} + (d_a - d_b)C_{a} + (d_b - d_c)C_{ab} + d_c C_{111} \quad (d_a \ge d_b \ge d_c)`}
+    label="3D LUT 四面体插值通用排序重心公式（权重和恒等于 1，灰轴零串色）"
+  />
+</Deep>
+</section>

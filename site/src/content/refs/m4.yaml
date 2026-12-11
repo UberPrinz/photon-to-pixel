@@ -1,2 +1,363 @@
-# M4 batch primary references (Ch.7–Ch.9). Populated in M4 without touching M2/M3 files.
-[]
+# Photon to Pixel · M4 Primary References (Ch.7–Ch.9)
+# 40 authoritative primary sources covering ISP color reconstruction, computational HDR+,
+# tone mapping, perceptual transfer functions, codecs, UltraHDR Gain Maps, and display physics.
+
+- id: bayer-1976
+  authors: Bayer, B. E.
+  year: 1976
+  title: Color Imaging Array
+  venue: U.S. Patent No. 3,971,065 (Eastman Kodak Company)
+  note_zh: 发明以 50% 绿、25% 红、25% 蓝排布的单传感器拜耳滤色片阵列（CFA），奠定现代数字相机彩色采样基石。
+  note_en: Invents the 50% green, 25% red, 25% blue single-sensor Color Filter Array (CFA) underlying modern digital cameras.
+  chapters: [ch07]
+
+- id: buchsbaum-1980
+  authors: Buchsbaum, G.
+  year: 1980
+  title: A Spatial Processor Model for Object Colour Perception
+  venue: Journal of the Franklin Institute, 310(1), 1–26
+  note_zh: 提出灰世界（Gray World）自动白平衡假设：自然场景的平均反射率在统计上趋近中性灰。
+  note_en: Formulates the Gray World color constancy assumption that scene-average reflectance approximates neutral gray.
+  chapters: [ch07]
+
+- id: land-1977
+  authors: Land, E. H.
+  year: 1977
+  title: The Retinex Theory of Color Vision
+  venue: Scientific American, 237(6), 108–128
+  note_zh: 提出 Retinex 视觉色彩恒常性理论与 White Patch / Max-RGB 高光白点估计思想。
+  note_en: Introduces Retinex color constancy theory and the White Patch / Max-RGB specular highlight illuminant estimator.
+  chapters: [ch07]
+
+- id: finlayson-trezzi-2004
+  authors: Finlayson, G. D., & Trezzi, E.
+  year: 2004
+  title: Shades of Gray and Colour Constancy
+  venue: Proceedings of the 12th IS&T/SID Color Imaging Conference (CIC 2004), 37–41
+  note_zh: 用 Minkowski p-范数统一 Gray World（p=1）、Shades of Gray（p=6）与 Max-RGB（p=∞）三大无监督白平衡算法。
+  note_en: Unifies Gray World (p=1), Shades of Gray (p=6), and Max-RGB (p=∞) into a single Minkowski p-norm AWB framework.
+  chapters: [ch07]
+
+- id: mccamy-1992
+  authors: McCamy, C. S.
+  year: 1992
+  title: Correlated Color Temperature as an Explicit Function of Chromaticity Coordinates
+  venue: Color Research & Application, 17(2), 142–144
+  note_zh: 提出由 CIE 1931 (x, y) 直接计算相关色温（CCT）的显式三次多项式公式，在 2856–6504 K 误差小于 2 K。
+  note_en: Explicit cubic polynomial mapping CIE 1931 (x, y) chromaticity to Correlated Color Temperature within <2 K.
+  chapters: [ch07]
+
+- id: alleysson-2005
+  authors: Alleysson, D., Süsstrunk, S., & Hérault, J.
+  year: 2005
+  title: Linear Demosaicing Inspired by the Human Visual System
+  venue: IEEE Transactions on Image Processing, 14(4), 439–449
+  note_zh: 揭示 Bayer CFA 信号的二维傅里叶频谱载波结构，从频域阐明高频亮度混叠引发彩色摩尔纹与伪色的根源。
+  note_en: Derives the 2D Fourier carrier structure of Bayer CFA sampling, explaining false color and color moiré aliasing.
+  chapters: [ch07]
+
+- id: malvar-2004
+  authors: Malvar, H. S., He, L.-w., & Cutler, R.
+  year: 2004
+  title: High-Quality Linear Interpolation for Demosaicing of Bayer-Patterned Color Images
+  venue: Proceedings of IEEE ICASSP 2004, Vol. 3, iii-485–488
+  note_zh: 提出经典 5×5 拉普拉斯高频梯度校正线性去马赛克卷积核，以极低算力实现 +5.5 dB PSNR 跃升。
+  note_en: Introduces the 5×5 gradient-corrected linear demosaicing kernels delivering a +5.5 dB PSNR leap over bilinear.
+  chapters: [ch07]
+
+- id: getreuer-2011
+  authors: Getreuer, P.
+  year: 2011
+  title: Malvar-He-Cutler Linear Image Demosaicking
+  venue: Image Processing On Line (IPOL), 1, 83–89
+  note_zh: 对 Malvar-He-Cutler 5×5 去马赛克算法给出完整边界条件、定点整数系数与可复现评测实现。
+  note_en: Reproducible reference analysis of Malvar-He-Cutler 5×5 demosaicing, parity-preserving boundaries, and integer weights.
+  chapters: [ch07]
+
+- id: hamilton-adams-1997
+  authors: Hamilton, J. F., Jr., & Adams, J. E., Jr.
+  year: 1997
+  title: Adaptive Color Plan Interpolation in Single Sensor Color Electronic Camera
+  venue: U.S. Patent No. 5,629,734 (Eastman Kodak Company)
+  note_zh: 提出结合一阶绿梯度与二阶色差拉普拉斯的方向自适应去马赛克算法，彻底消除高反差边缘拉链伪色。
+  note_en: Edge-directed demosaicing combining first-order green gradients and second-order chroma Laplacians to eliminate zippering.
+  chapters: [ch07]
+
+- id: hirakawa-parks-2005
+  authors: Hirakawa, K., & Parks, T. W.
+  year: 2005
+  title: Adaptive Homogeneity-Directed Demosaicing Algorithm
+  venue: IEEE Transactions on Image Processing, 14(3), 360–369
+  note_zh: 提出 AHD 算法：先生成水平与垂直两幅候选图，在 CIE Lab 空间按局部均齐度择优并辅以色差中值滤波。
+  note_en: Introduces Adaptive Homogeneity-Directed (AHD) demosaicing using horizontal/vertical candidates selected in CIE Lab.
+  chapters: [ch07]
+
+- id: luther-ives-1927
+  authors: Luther, R. (1927) & Ives, H. E. (1915)
+  year: 1927
+  title: Aus dem Gebiet der Farbreizmetrik / The Transformation of Color-Mixture Equations from One System to Another
+  venue: Zeitschrift für technische Physik, 8, 540–558; J. Franklin Inst., 180(6), 673–701
+  note_zh: 确立相机无同色异谱误差的 Luther–Ives 条件，阐明现实 CMOS 滤色片为何必须依赖 CCM 矩阵解耦并伴随噪声放大。
+  note_en: Establishes the Luther–Ives condition for colorimetric sensors, explaining why practical CMOS cameras require CCM decoupling.
+  chapters: [ch07]
+
+- id: adobe-dng-1-7
+  authors: Adobe Inc.
+  year: 2023
+  title: Digital Negative (DNG) Specification, Version 1.7.0.0
+  venue: Adobe Systems Incorporated, San Jose
+  note_zh: 制定行业通用的双照明体 ColorMatrix 倒色温插值、ForwardMatrix、AsShotNeutral 与 Bradford 色适应管线规范。
+  note_en: Defines dual-illuminant inverse-CCT ColorMatrix interpolation, ForwardMatrix, AsShotNeutral, and Bradford CAT pipeline.
+  chapters: [ch07]
+
+- id: lam-1985-bradford
+  authors: Lam, K. M.
+  year: 1985
+  title: Metamerism and Colour Constancy
+  venue: Ph.D. Thesis, University of Bradford, UK
+  note_zh: 提出 Bradford 锥响应色适应变换矩阵（CAT），成为 DNG 与 ICC v4 色彩管理执行 D50↔D65 白点转换的标准。
+  note_en: Derives the Bradford chromatic adaptation transform matrix adopted by Adobe DNG and ICC v4 for D50↔D65 white-point mapping.
+  chapters: [ch07]
+
+- id: ampas-acescg-2015
+  authors: Academy of Motion Picture Arts and Sciences (AMPAS)
+  year: 2015
+  title: "Specification S-2014-004: ACEScg — A Working Space for CGI Render and Compositing"
+  venue: Science and Technology Council, AMPAS
+  note_zh: 定义电影工业宽色域线性工作空间 ACEScg（AP1 基色与 D60 白点）及其精确 XYZ 转换矩阵。
+  note_en: Specifies the ACEScg (AP1 primaries, D60 white) linear rendering working space and exact CIE XYZ conversion matrices.
+  chapters: [ch07, ch08]
+
+- id: sakamoto-1981-lut
+  authors: Sakamoto, T., & Itooka, A. (1981); Kasson, J. M. et al. (1995)
+  year: 1995
+  title: Linear Interpolator for Color Correction (US 4,275,413) & Performing Color Space Conversions with 3D Linear Interpolation
+  venue: Journal of Electronic Imaging, 4(3), 226–250
+  note_zh: 确立 3D LUT 六四面体沿中性灰轴剖分插值法，证明其相比三线性插值具有严格中性灰保真与更高色相精度。
+  note_en: Formalizes 6-tetrahedron 3D LUT interpolation along the neutral diagonal, preserving gray-axis invariance over trilinear.
+  chapters: [ch07]
+
+- id: mccamy-colorchecker-1976
+  authors: McCamy, C. S., Marcus, H., & Davidson, J. G. (1976); Pascale, D. (2006)
+  year: 1976
+  title: A Color-Rendition Chart & RGB Coordinates of the Macbeth ColorChecker
+  venue: Journal of Applied Photographic Engineering, 2(3), 95–99; BabelColor Technical Report
+  note_zh: 定义 24 色标准 Macbeth ColorChecker 光谱反射率与 sRGB 基准，作为全球相机色彩标定与 CCM 评估标尺。
+  note_en: Establishes the 24-patch Macbeth ColorChecker spectral reflectances and colorimetric reference targets for camera calibration.
+  chapters: [ch07]
+
+- id: karaimer-brown-2016
+  authors: Karaimer, H. C., & Brown, M. S.
+  year: 2016
+  title: A Software Platform for Manipulating the Camera Imaging Pipeline
+  venue: European Conference on Computer Vision (ECCV 2016), LNCS 9905, 429–444
+  note_zh: 完整解剖现代相机从 RAW 到 sRGB 的模块化 ISP 流水线，提供可逐阶段检查与干预的标准工程参考。
+  note_en: Dissects the modular RAW-to-sRGB camera ISP pipeline for stage-by-stage inspection and colorimetric verification.
+  chapters: [ch07]
+
+- id: ramanath-2005
+  authors: Ramanath, R., Snyder, W. E., Yoo, Y., & Drew, M. S.
+  year: 2005
+  title: Color Image Processing Pipeline
+  venue: IEEE Signal Processing Magazine, 22(1), 34–43
+  note_zh: 系统综述数字相机从白平衡、去马赛克、色彩校正到色调与压缩输出的端到端信号处理链。
+  note_en: Comprehensive survey of the digital camera color image processing pipeline from white balance through compression.
+  chapters: [ch07]
+
+- id: hasinoff-2016-hdrplus
+  authors: Hasinoff, S. W., Sharlet, D., Geiss, R., Adams, A., Barron, J. T., Kainz, F., Chen, J., & Levoy, M.
+  year: 2016
+  title: Burst Photography for High Dynamic Range and Low-Light Imaging on Mobile Cameras
+  venue: ACM Transactions on Graphics (SIGGRAPH Asia 2016), 35(6), Article 192
+  note_zh: 提出 Google HDR+ 架构：恒定欠曝短连拍、金字塔块对齐与 2D 频域 Wiener 鲁棒融合（c=8），以 √N 降噪并自动去鬼影。
+  note_en: Introduces Google HDR+ constant-underexposure bursts, pyramidal tile alignment, and 2D FFT Wiener robust merge (c=8).
+  chapters: [ch08]
+
+- id: wronski-2019-mfsr
+  authors: Wronski, B., Garcia-Dorado, I., Ernst, M., Kelly, D., Krainin, M., Liang, C.-K., Levoy, M., & Milanfar, P.
+  year: 2019
+  title: Handheld Multi-Frame Super-Resolution
+  venue: ACM Transactions on Graphics (SIGGRAPH 2019), 38(4), Article 28
+  note_zh: 利用手持自然微颤产生的亚像素偏移直接融合多帧 Bayer RAW，绕过传统去马赛克实现多帧超分与去伪色。
+  note_en: Exploits natural hand tremor for sub-pixel RAW burst fusion, bypassing traditional demosaicing to achieve super-resolution.
+  chapters: [ch08]
+
+- id: delbracio-2021
+  authors: Delbracio, M., Kelly, D., Brown, M. S., & Milanfar, P.
+  year: 2021
+  title: "Mobile Computational Photography: A Tour"
+  venue: Annual Review of Vision Science, 7, 571–604
+  note_zh: 权威梳理移动端计算摄影多帧降噪、超分、动态范围扩展与传感器物理天花板的突破路径。
+  note_en: Authoritative review of mobile computational photography, burst merging, super-resolution, and sensor dynamic range limits.
+  chapters: [ch08]
+
+- id: tomasi-manduchi-1998
+  authors: Tomasi, C., & Manduchi, R.
+  year: 1998
+  title: Bilateral Filtering for Gray and Color Images
+  venue: Proceedings of the 6th IEEE International Conference on Computer Vision (ICCV 1998), 839–846
+  note_zh: 提出结合空间高斯核与值域相似性高斯核的双边滤波器，实现平坦区平滑降噪的同时严格保全阶跃锐边。
+  note_en: Introduces bilateral filtering combining spatial and range Gaussian kernels for edge-preserving noise suppression.
+  chapters: [ch08]
+
+- id: buades-2005-nlm
+  authors: Buades, A., Coll, B., & Morel, J.-M.
+  year: 2005
+  title: A Non-Local Algorithm for Image Denoising
+  venue: Proceedings of IEEE CVPR 2005, Vol. 2, 60–65
+  note_zh: 提出非局部均值（NLM）降噪，利用自然图像中纹理块的非局部自相似性在搜索窗内加权平均，保留精细纹理。
+  note_en: Introduces Non-Local Means denoising exploiting patch self-similarity across wide neighborhoods to preserve fine textures.
+  chapters: [ch08]
+
+- id: reinhard-2002
+  authors: Reinhard, E., Stark, M., Shirley, P., & Ferwerda, J.
+  year: 2002
+  title: Photographic Tone Reproduction for Digital Images
+  venue: ACM Transactions on Graphics (SIGGRAPH 2002), 21(3), 267–276
+  note_zh: 借鉴亚当斯区域曝光法提出简单与白点扩展 Reinhard 色调映射算子，开启数字影像 HDR 色调压缩先河。
+  note_en: Proposes the simple and extended white-point Reinhard photographic tone mapping operators inspired by the Zone System.
+  chapters: [ch08]
+
+- id: hable-2010
+  authors: Hable, J.
+  year: 2010
+  title: "Uncharted 2: HDR Lighting & Filmic Tonemapping Operators"
+  venue: Game Developers Conference (GDC 2010) Technical Presentation
+  note_zh: 提出带趾部、线性段与肩部三段形态的 Hable Filmic 有理函数 S 曲线，复刻银盐胶片 Hurter–Driffield 响应。
+  note_en: Introduces the Hable Filmic rational S-curve with toe, linear midtones, and shoulder emulating silver-halide film stock.
+  chapters: [ch08]
+
+- id: narkowicz-2015-aces
+  authors: Narkowicz, K.
+  year: 2015
+  title: ACES Filmic Tone Mapping Curve
+  venue: Analytical Rational Fit to AMPAS ACES 1.0 RRT + ODT
+  note_zh: 给出 ACES RRT+ODT 的高精度实时有理拟合公式，同时在霓虹强饱和光源下暴露逐通道色偏问题。
+  note_en: Analytical rational approximation to the AMPAS ACES 1.0 RRT+ODT curve, widely used in real-time rendering pipelines.
+  chapters: [ch08]
+
+- id: sobotka-agx-2023
+  authors: Sobotka, T. J. (2022–2023) & Wrensch, B. (2023)
+  year: 2023
+  title: AgX Image Formation Framework & Minimal AgX Implementation
+  venue: Blender 4.0 OpenColorIO Standard Config; IOLITE Technical Notes
+  note_zh: 通过 Inset 矩阵收缩、16.5 EV 对数 Sigmoid 曲线与 Outset 还原实现自然高光向白滚落，根治 ACES 霓虹色偏。
+  note_en: Combines colorimetric Inset rotation, 16.5-EV log sigmoid compression, and Outset recovery for natural path-to-white roll-off.
+  chapters: [ch08]
+
+- id: iec-61966-2-1
+  authors: IEC (International Electrotechnical Commission)
+  year: 1999
+  title: "IEC 61966-2-1:1999 — Default RGB Colour Space: sRGB"
+  venue: International Electrotechnical Commission, Geneva
+  note_zh: 定义全球默认 SDR 色彩空间 sRGB 的 D65 基色矩阵与分段 OETF/EOTF 传递函数（阈值 0.0031308 / 0.04045）。
+  note_en: Defines the standard sRGB D65 primaries and piecewise linear-gamma OETF/EOTF transfer function (0.0031308 / 0.04045).
+  chapters: [ch07, ch08]
+
+- id: miller-2013-pq
+  authors: Miller, S., Nezamabadi, M., & Daly, S. (2013); SMPTE ST 2084:2014
+  year: 2014
+  title: Perceptual Signal Coding for More Efficient Usage of Bit Codes & High Dynamic Range EOTF of Mastering Displays (PQ)
+  venue: SMPTE Motion Imaging Journal, 122(4), 52–59; SMPTE Standard ST 2084
+  note_zh: 基于 Barten 对比敏感度函数推导 0–10,000 nits 绝对亮度感知量化器（PQ），使 10-bit 码字全量程贴合人眼 JND。
+  note_en: Derives the 0–10,000 nit absolute-luminance Perceptual Quantizer (PQ) from Barten's CSF for banding-free 10-bit HDR.
+  chapters: [ch08]
+
+- id: itu-bt2100-2018
+  authors: ITU-R (International Telecommunication Union)
+  year: 2018
+  title: "Recommendation ITU-R BT.2100-2 & Report BT.2408: HDR Television Image Parameters & Operational Practices"
+  venue: International Telecommunication Union, Geneva
+  note_zh: 规范 PQ 与 BBC/NHK 混合对数伽马（HLG）OETF/EOTF/OOTF，并定义 203 nits 为 HDR 参考漫反射白点。
+  note_en: Standardizes PQ and Hybrid Log-Gamma (HLG) OETF/EOTF/OOTF curves and establishes 203 nits as HDR diffuse reference white.
+  chapters: [ch08, ch09]
+
+- id: stevens-1961
+  authors: Stevens, S. S. (1961) & Fechner, G. T. (1860)
+  year: 1961
+  title: To Honor Fechner and Repeal His Law (Psychophysical Power Law of Brightness Perception)
+  venue: Science, 133(3446), 80–86
+  note_zh: 阐明人眼亮度感知的 Weber–Fechner 对数律与 Stevens 0.33 幂律，解释 18% 线性光即为 50% 视觉中灰的物理根源。
+  note_en: Establishes the Weber–Fechner logarithmic and Stevens power-law brightness scales explaining why 18% linear light looks mid-gray.
+  chapters: [ch08]
+
+- id: itu-t81-jpeg
+  authors: ITU-T / ISO/IEC
+  year: 1992
+  title: "ITU-T Recommendation T.81 / ISO/IEC 10918-1: Digital Compression and Coding of Continuous-Tone Still Images (JPEG)"
+  venue: International Telecommunication Union / ISO
+  note_zh: 确立 Baseline JPEG 全链路标准：8×8 电平平移、2D DCT-II、Annex K 亮度/色度量化表、Zig-Zag、RLE 与霍夫曼编码。
+  note_en: "Specifies Baseline JPEG: 8×8 level shift, 2D DCT-II, Annex K quantization tables, Zig-Zag scan, RLE, and Huffman coding."
+  chapters: [ch09]
+
+- id: itu-t871-jfif
+  authors: ITU-T (2011) & ITU-R (2015)
+  year: 2011
+  title: "ITU-T T.871: JPEG File Interchange Format (JFIF) & ITU-R BT.709-6 Parameter Values for HDTV"
+  venue: International Telecommunication Union
+  note_zh: 规定全范围 0–255 RGB ↔ YCbCr 的 BT.601（JFIF JPEG）与 BT.709（HDTV/HEIF/AVIF）精确正逆变换系数。
+  note_en: Defines full-range 0–255 BT.601 (JFIF JPEG) and BT.709 (HDTV/HEIF/AVIF) forward and inverse RGB↔YCbCr matrices.
+  chapters: [ch09]
+
+- id: ijg-libjpeg
+  authors: Lane, T., & Independent JPEG Group (IJG)
+  year: 1998
+  title: "libjpeg Reference Implementation (jcparam.c): Quality 1–100 Quantization Table Scaling"
+  venue: Independent JPEG Group Specification
+  note_zh: 定义行业事实标准的 JPEG Quality 1–100 缩放公式（Q<50 时 S=5000/Q，Q≥50 时 S=200−2Q）。
+  note_en: De-facto industry standard JPEG quality factor (1–100) scaling formula applied to the ITU-T T.81 Annex K tables.
+  chapters: [ch09]
+
+- id: heif-avif-jxl
+  authors: Sullivan et al. (2012); Chen et al. (2020); Alakuijala et al. (2019)
+  year: 2020
+  title: "HEVC/HEIF (ISO 23008-12), AOMedia AV1/AVIF (IEEE TCSVT) & JPEG XL (ISO/IEC 18181)"
+  venue: IEEE TCSVT 22(12) & 30(9); Proc. SPIE 11137
+  note_zh: 对比 JPEG 之后三十年现代静态图像编解码演进：可变块划分、多角度帧内预测、环内去块滤波与 CABAC/ANS 熵编码。
+  note_en: "Chronicles 30 years of post-JPEG codec advances: flexible partitions, intra prediction, in-loop deblocking, and CABAC/ANS."
+  chapters: [ch09]
+
+- id: iso-21496-1-gainmap
+  authors: ISO/IEC
+  year: 2025
+  title: "ISO/IEC 21496-1:2025 — Digital Photography: Gain Map Metadata for Image Conversion"
+  venue: International Organization for Standardization (unifying Google UltraHDR & Apple Adaptive HDR)
+  note_zh: 统一 Google UltraHDR 与 Apple Adaptive HDR，规定 8-bit SDR 基础图叠加对数增益图按屏幕 Headroom 自适应提亮公式。
+  note_en: Unifies Google UltraHDR and Apple Adaptive HDR via an 8-bit SDR base image plus log gain map scaled by display headroom.
+  chapters: [ch09]
+
+- id: icc-v4-2022
+  authors: International Color Consortium (ICC) & CIPA
+  year: 2022
+  title: "ICC.1:2022 (Profile Version 4.4.0.0) & CIPA DC-008 Exif 2.32 Image File Format"
+  venue: International Color Consortium / CIPA
+  note_zh: 规定 EXIF 拍摄参数与 Orientation 方向标签、以及经 D50 PCS 衔接输入与显示器色域的 ICC 色彩管理架构。
+  note_en: Standardizes EXIF capture/orientation metadata and ICC v4 color management via the D50 Profile Connection Space.
+  chapters: [ch09]
+
+- id: barten-1999-csf
+  authors: Barten, P. G. J.
+  year: 1999
+  title: Contrast Sensitivity of the Human Eye and Its Effects on Image Quality
+  venue: SPIE Press, Bellingham, WA
+  note_zh: 建立权威人眼空间对比敏感度函数（CSF）与最小可觉差（JND）模型，指导 8-bit/10-bit 消色带与 PQ 编码设计。
+  note_en: Definitive human Contrast Sensitivity Function (CSF) model guiding banding-free bit-depth selection and PQ quantization.
+  chapters: [ch08, ch09]
+
+- id: ulichney-1993-bluenoise
+  authors: Ulichney, R. A.
+  year: 1993
+  title: The Void-and-Cluster Method for Dither Array Generation
+  venue: Proceedings of SPIE 1913, Human Vision, Visual Processing, and Digital Display IV, 332–343
+  note_zh: 提出 Void-and-Cluster 蓝噪声抖动掩膜算法，将量化误差推向高频无结构区域以彻底消除 8-bit 渐变天空色带。
+  note_en: Introduces the void-and-cluster blue-noise dither mask pushing quantization noise into high frequencies to eliminate banding.
+  chapters: [ch09]
+
+- id: itu-bt2020-2015
+  authors: ITU-R (International Telecommunication Union)
+  year: 2015
+  title: "Recommendation ITU-R BT.2020-2: Parameter Values for Ultra-High Definition Television Systems"
+  venue: International Telecommunication Union, Geneva
+  note_zh: 定义超高清广色域单色激光基色（Rec.2020）、10/12-bit 色彩管线与现代宽色域 OLED/量子点显示基准。
+  note_en: Specifies the Rec.2020 wide-gamut monochromatic primaries and 10/12-bit signaling for modern UHD/OLED display systems.
+  chapters: [ch07, ch09]

@@ -1,0 +1,122 @@
+---
+slug: ch08-computational-hdr
+chapter: 8
+kicker: 'CHAPTER 08 · COMPUTATIONAL PHOTOGRAPHY, HDR+ & TONE MAPPING'
+title: 'Chapter 8: Computational Photography, HDR+ & Tone Mapping'
+lead: 'A smartphone pixel holds barely a tenth the electron capacity of a full-frame photosite, yet captures clean neon nightscapes without blown highlights. The secret lies in millisecond burst merging, edge-preserving filters, perceptual bit compression, and AgX filmic tone mapping.'
+toc:
+  - { id: 's-8-1', code: '8.1', label: 'Google HDR+ Burst Alignment & 2D FFT Wiener Deghosting' }
+  - { id: 's-8-2', code: '8.2', label: 'Spatial Denoising & Sharpening: Bilateral vs. USM Halos' }
+  - { id: 's-8-3', code: '8.3', label: 'The 18% Middle-Gray Truth: Linear Banding vs. Gamma' }
+  - { id: 's-8-4', code: '8.4', label: 'Tone Mapping Arena: ACES Neon Skew vs. AgX Roll-Off' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+
+<section id="s-8-1">
+## 8.1 Google HDR+ Burst Alignment & 2D FFT Wiener Deghosting
+
+A 1 µm mobile pixel stores an order of magnitude fewer electrons than a full-frame photosite: expose longer for shadows and neon signs clip irreversibly to white; expose shorter for highlights and shadows drown in shot noise. **Google HDR+** shattered this physical ceiling by ditching classic exposure bracketing in favor of **capturing 8 identically underexposed short RAW frames in a few hundred milliseconds**.
+
+Short frames simultaneously protect highlights and freeze hand shake. The pipeline selects the sharpest frame as reference, aligns the remaining frames in overlapping 16×16 tiles, and performs a <Term id="wiener-merge" locale="en" /> in the 2D spatial frequency domain. Its genius is per-frequency discrimination: **where frame differences resemble random noise, all 8 frames average together to cut noise by √8; where a moving car or pedestrian triggers a huge spectral difference, the weight swings cleanly back to the reference frame with zero translucent ghosts!**
+
+Drag frame count N, Wiener constant c, and noise σ below (our PixelWorker caches the 16×16 2D FFT spectra for instant updates) to compare the noisy single capture against the merged output:
+
+<Lab id="ch8.hdrplus-merge" locale="en" />
+
+<Deep id="deep-8-1-hdrplus" title="Deep Dive: HDR+ 2D FFT Wiener Shrinkage & Multi-Frame Super-Resolution" locale="en">
+  <p>
+    Hasinoff et al. (SIGGRAPH Asia 2016) introduced constant-underexposure RAW bursts, pyramidal tile alignment, and frequency-domain Wiener merging (c = 8). Wronski et al. (SIGGRAPH 2019) later harnessed natural sub-pixel hand tremor to fuse multi-frame Bayer samples directly into super-resolved RGB without traditional demosaicing<Cite id="hasinoff-2016-hdrplus" locale="en" /><Cite id="wronski-2019-mfsr" locale="en" /><Cite id="delbracio-2021" locale="en" />.
+  </p>
+  <Formula
+    id="ch8-wiener"
+    tex={String.raw`A_z(\omega) = \frac{|D_z(\omega)|^2}{|D_z(\omega)|^2 + c\,\sigma^2}, \qquad \tilde{T}_0(\omega) = \frac{1}{N}\sum_{z=0}^{N-1}\Big(T_z(\omega) + A_z(\omega)\big(T_0(\omega)-T_z(\omega)\big)\Big)`}
+    label="Google HDR+ 2D frequency-domain Wiener shrinkage weight and pairwise merge"
+  />
+  <p>
+    In static regions, averaging N independent frames reduces noise standard deviation by √N (gaining 0.5·log₂N stops of dynamic range); on moving objects where |D_z| ≫ σ, A_z → 1 smoothly falls back to the reference tile without ghosting.
+  </p>
+</Deep>
+</section>
+
+<section id="s-8-2">
+## 8.2 Spatial Denoising & Sharpening: Bilateral vs. USM Halos
+
+Even after multi-frame merging, single-shot high-ISO frames still require spatial denoising and detail sharpening. A standard Gaussian blur weights neighbors strictly by geometric distance—crossing a bright roofline against a night sky blurs both sides into gray fog.
+
+The <Term id="bilateral-filter" locale="en" /> posts a luminance guard beside the spatial kernel: neighbors contribute **only if they are both close in space and close in intensity**. Across a steep intensity cliff, the range weight plunges to zero, smoothing flat regions while keeping sharp silhouettes untouched.
+
+On the sharpening side, the darkroom-born <Term id="unsharp-mask" locale="en" /> subtracts a blurred copy to isolate high-frequency edges and adds the residual back. Drive α too hard, however, and dark edges undershoot into black trenches while bright edges overshoot into harsh white outlines—classic digital **haloing**. Toggle all three modes below and inspect the 1D step-edge profile:
+
+<Lab id="ch8.bilateral-usm" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-8-2-bilateral" title="Deep Dive: Bilateral Kernels, Non-Local Means & USM Overshoot" locale="en">
+  <p>
+    Tomasi &amp; Manduchi (ICCV 1998) formulated bilateral filtering as the product of spatial and range Gaussians; to preserve fine repeating textures under heavy noise, Buades, Coll &amp; Morel (CVPR 2005) introduced Non-Local Means (NLM) patch-similarity averaging<Cite id="tomasi-manduchi-1998" locale="en" /><Cite id="buades-2005-nlm" locale="en" />.
+  </p>
+  <Formula
+    id="ch8-bilateral-usm"
+    tex={String.raw`I_{\text{bilat}}(p) = \frac{1}{W_p}\sum_{q\in\Omega} G_{\sigma_s}(\|p-q\|)\,G_{\sigma_r}(|I(p)-I(q)|)\,I(q), \qquad I_{\text{USM}} = I + \alpha\,(I - G_\sigma * I)`}
+    label="Edge-preserving bilateral filter and Unsharp Mask (USM) operator"
+  />
+</Deep>
+</section>
+
+<section id="s-8-3">
+## 8.3 The 18% Middle-Gray Truth: Linear Banding vs. Gamma
+
+Sensors count photons linearly: double the light, double the digital number. Human perception is starkly nonlinear—psychophysics reveals that a photographer's **18% linear-reflectance gray card sits dead center visually at ~50% perceived brightness**!
+
+This creates a decisive bit-budget crisis. Storing linear light directly in 8-bit integers (256 levels) squanders **128 full codewords—half the entire file—on the single brightest stop [0.5, 1.0]**, starving the sensitive bottom 4 shadow stops of everything except **16 coarse levels** that shatter twilight gradients into glaring contour bands.
+
+Every image therefore passes through a perceptual compressor—an <Term id="oetf-eotf" locale="en" /> such as sRGB Gamma, 10-bit PQ, or HLG—expanding shadows and compacting highlights to align codewords with the human Just Noticeable Difference (JND), before the display's EOTF restores linear photons. Drop bit depth to 5-bit below and toggle Linear vs. sRGB to witness the codeword density shift:
+
+<Lab id="ch8.gamma-bits" locale="en" />
+
+<Deep id="deep-8-3-oetf" title="Deep Dive: Weber–Fechner / Stevens Laws & sRGB / PQ / HLG Standards" locale="en">
+  <p>
+    Weber–Fechner's logarithmic law and Stevens' (1961) 0.33 power law explain why 18% linear light looks perceptually mid-gray. Engineering standards encode this via IEC 61966-2-1 sRGB, the Barten-CSF-derived 0–10,000 nit absolute Perceptual Quantizer (Miller et al. 2013; SMPTE ST 2084; Barten 1999), and ITU-R BT.2100/BT.2408 HLG with 203-nit diffuse reference white<Cite id="stevens-1961" locale="en" /><Cite id="iec-61966-2-1" locale="en" /><Cite id="miller-2013-pq" locale="en" /><Cite id="itu-bt2100-2018" locale="en" /><Cite id="barten-1999-csf" locale="en" />.
+  </p>
+  <Formula
+    id="ch8-srgb-pq"
+    tex={String.raw`C_{\text{sRGB}} = \begin{cases}12.92\,C_{\text{lin}}, & C_{\text{lin}} \le 0.0031308 \\ 1.055\,C_{\text{lin}}^{1/2.4}-0.055, & C_{\text{lin}} > 0.0031308\end{cases}, \qquad E'_{\text{PQ}} = \left(\frac{c_1 + c_2 Y^{m_1}}{1 + c_3 Y^{m_1}}\right)^{m_2}`}
+    label="IEC 61966-2-1 piecewise sRGB OETF and SMPTE ST 2084 absolute PQ encoding"
+  />
+  <Formula
+    id="ch8-hlg"
+    tex={String.raw`E'_{\text{HLG}} = \begin{cases}\sqrt{3E}, & 0\le E \le \tfrac{1}{12} \\ a\ln(12E - b) + c, & \tfrac{1}{12} < E \le 1\end{cases}, \qquad \gamma_{\text{sys}} = 1.2 + 0.42\log_{10}\!\left(\frac{L_W}{1000}\right)`}
+    label="ITU-R BT.2100 HLG OETF and peak-adaptive display system gamma"
+  />
+</Deep>
+</section>
+
+<section id="s-8-4">
+## 8.4 Tone Mapping Arena: ACES Neon Skew vs. AgX Roll-Off
+
+Real-world scene radiance has no upper ceiling: indoor shadows sit near 0.02 while a neon sign or car taillight rockets past **15.0 or 100.0**. Gracefully compressing unbounded scene-referred radiance into displayable `[0, 1]` light is the art of <Term id="tone-mapping" locale="en" />.
+
+Hard linear clipping flattens highlights into lifeless blocks. Reinhard and Hable Filmic introduced gentle filmic shoulders, and cinema's **ACES Filmic** delivered punchy contrast—yet under intensely saturated neon lights, per-channel clipping triggers the infamous **"Notorious Six" hue skew**, twisting bright blue lamps into glaring electric magenta and red taillights into flat plastic yellow!
+
+Modern film workflows and Blender 4's <Term id="agx-tmo" locale="en" /> take a cue from silver-halide interlayer crosstalk and cone photopigment bleaching: an Inset matrix gently pulls extreme primaries inward before a 16.5-stop log sigmoid compresses luminance, and an Outset matrix restores vivid midtones—so blazing tube cores glow naturally toward white while their halos keep pure neon color. Click the presets below to compare Linear, ACES, and AgX on 10× neon tubes:
+
+<Lab id="ch8.tmo-arena" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-8-4-tmo" title="Deep Dive: Reinhard, Hable, ACES Fit & AgX Inset/Outset Math" locale="en">
+  <p>
+    Tone mapping evolved from Reinhard et al. (SIGGRAPH 2002) and Hable's (GDC 2010) Uncharted 2 filmic curve through Narkowicz's (2015) analytical fit to AMPAS ACES RRT+ODT, culminating in Troy Sobotka and Benjamin Wrensch's (2023) AgX Inset/Outset image formation framework<Cite id="reinhard-2002" locale="en" /><Cite id="hable-2010" locale="en" /><Cite id="ampas-acescg-2015" locale="en" /><Cite id="narkowicz-2015-aces" locale="en" /><Cite id="sobotka-agx-2023" locale="en" />.
+  </p>
+  <Formula
+    id="ch8-tmo-formulas"
+    tex={String.raw`L_{\text{Reinhard}} = \frac{L(1 + L/L_w^2)}{1+L}, \qquad \text{ACES}(x) = \mathrm{clamp}\!\left(\frac{x(2.51x+0.03)}{x(2.43x+0.59)+0.14},\,0,\,1\right)`}
+    label="Extended Reinhard and Narkowicz ACES Filmic analytical rational curve"
+  />
+  <Formula
+    id="ch8-agx"
+    tex={String.raw`\mathbf{t} = \frac{\mathrm{clamp}\!\big(\log_2(\mathbf{M}_{\text{inset}}\mathbf{c}_{\text{lin}}),\,-12.4739,\,4.0261\big)+12.4739}{16.5}, \qquad \mathbf{c}_{\text{AgX}} = \big[\mathrm{clamp}(\mathbf{M}_{\text{outset}}P_6(\mathbf{t}))\big]^{2.2}`}
+    label="Minimal AgX 16.5-EV log sigmoid with Inset/Outset path-to-white roll-off"
+  />
+</Deep>
+</section>
