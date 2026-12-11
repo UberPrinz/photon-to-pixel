@@ -7,7 +7,10 @@ import { promisify } from 'node:util';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { demosaic } from '../../physics/src/isp/demosaic.ts';
 import { applyGainMap } from '../../physics/src/display/gainMap.ts';
-import { sampleLut3d } from '../../physics/src/isp/lut3d.ts';
+import { sampleLut3d, teachingLut } from '../../physics/src/isp/lut3d.ts';
+import { createSyntheticIspRaw, evaluateIspProbe, SYNTHETIC_ISP_PARAMS } from '../../physics/src/isp/ispPipeline.ts';
+import { LSC_COLS, LSC_ROWS, packLscMesh } from '../../physics/src/isp/lsc.ts';
+import { transposeMatrix } from '../../physics/src/isp/colorMatrix.ts';
 import type { Rgb } from '../../physics/src/isp/bayer.ts';
 import { shaderKernels } from '../src/index.ts';
 import { expectParity } from './parity-harness.ts';
@@ -49,8 +52,11 @@ const testColors: Rgb[] = [
   [.5, .5, .5], [0, 0, 0], [1, 1, 1],
 ];
 for (const color of testColors) {
-  fixture('ptp_tetrahedral_lut3d', `vec4(ptp_tetrahedral_lut3d(uLut, ${vec(color)}), 1.0)`,
-    sampleLut3d({ size: 2, data: Float64Array.from(lut) }, color, 'tetrahedral'));
+  for (const method of ['tetrahedral', 'trilinear'] as const) {
+    const kernel = `ptp_${method}_lut3d`;
+    fixture(kernel, `vec4(${kernel}(uLut, ${vec(color)}), 1.0)`,
+      sampleLut3d({ size: 2, data: Float64Array.from(lut) }, color, method));
+  }
 }
 for (const [x, y] of [[0, 0], [1, 2], [2, 2], [4, 3]] as const) {
   fixture('ptp_bilateral_filter', `vec4(ptp_bilateral_filter(uSource, ivec2(${x}, ${y}), 2, 1.0, 0.12))`,
@@ -81,7 +87,29 @@ for (const headroom of [1, 2, 2 ** 2.3, 8]) {
       vec2(0.0, 2.3), 1.3, vec2(0.015625)))`, [applyGainMap(.18, .4, headroom, metadata)]);
 }
 
-function exerciseGpu(shaderLibs: string, cases: readonly Fixture[], source: number[], lookup: number[]) {
+const scene = createSyntheticIspRaw(64, 48);
+const teaching = teachingLut('teal-orange');
+const staticPixels = [1];
+const coordinates: [number, number][] = [[0, 0], [1, 0], [63, 0], [0, 47], [63, 47], [20, 15], [32, 41], [48, 41],
+  ...scene.hotPixels.flatMap((i): [number, number][] => [[i % scene.w_px, Math.floor(i / scene.w_px)],
+    [i % scene.w_px + 1, Math.floor(i / scene.w_px) + 1]])];
+const { black_DN, white_DN, defects, wb, ccm, mesh } = SYNTHETIC_ISP_PARAMS;
+const pipelineFixture = {
+  w: scene.w_px, h: scene.h_px, black_DN, white_DN, wb, ccm: transposeMatrix(ccm).flat(),
+  thresholds: [defects.abs, defects.rel], mesh: Array.from(packLscMesh(mesh)), meshSize: [LSC_COLS, LSC_ROWS],
+  raw: Array.from({ length: scene.raw_DN.length * 2 }, (_, i) =>
+    i % 2 === 0 ? scene.raw_DN[i / 2]! : Number(staticPixels.includes(Math.floor(i / 2)))),
+  lut: Array.from(teaching.data), lutSize: teaching.size, coordinates,
+};
+const modes = [{ interpolation: 'tetrahedral', tone: 'agx' }, { interpolation: 'trilinear', tone: 'srgb' }] as const;
+const expectedStages = modes.map(mode => coordinates.map(([x, y]) => {
+  const probe = evaluateIspProbe(scene.raw_DN, scene.w_px, scene.h_px, x, y,
+    { ...SYNTHETIC_ISP_PARAMS, defects: { ...defects, staticPixels }, lut: teaching, ...mode });
+  return [[probe.black], [probe.defect], [probe.shading], [probe.balanced], probe.demosaiced, probe.color, probe.graded, probe.output];
+}));
+
+function exerciseGpu(shaderLibs: string, cases: readonly Fixture[], source: number[], lookup: number[],
+  pipeline: typeof pipelineFixture, pipelineModes: typeof modes) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   const gl = canvas.getContext('webgl2');
@@ -161,26 +189,101 @@ function exerciseGpu(shaderLibs: string, cases: readonly Fixture[], source: numb
       throw new Error(kernel + ' ' + expression + ': ' + String(error));
     }
   });
-  return { renderer, samples };
+  const { w, h } = pipeline;
+  const create2d = (unit: number, internalFormat: number, format: number, width: number, height: number, data: number[] | null) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, gl.FLOAT, data ? new Float32Array(data) : null);
+    return texture;
+  };
+  const rawTexture = create2d(1, gl.RG32F, gl.RG, w, h, pipeline.raw);
+  const pingPong = [create2d(1, gl.RGBA32F, gl.RGBA, w, h, null), create2d(1, gl.RGBA32F, gl.RGBA, w, h, null)];
+  create2d(3, gl.RGBA32F, gl.RGBA, pipeline.meshSize[0]!, pipeline.meshSize[1]!, pipeline.mesh);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB32F, pipeline.lutSize, pipeline.lutSize, pipeline.lutSize, 0,
+    gl.RGB, gl.FLOAT, new Float32Array(pipeline.lut));
+  const fragment = compile(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    precision highp int;
+    uniform highp sampler2D uSource, uMesh;
+    uniform highp sampler3D uLut;
+    uniform int uStage;
+    uniform bool uTrilinear, uAgx;
+    uniform vec4 uBlack;
+    uniform float uWhite;
+    uniform vec2 uDpc;
+    uniform vec3 uWb;
+    uniform mat3 uCcm;
+    out vec4 outColor;
+    ${shaderLibs}
+    void main() {
+      outColor = ptp_isp_stage(uStage, ivec2(gl_FragCoord.xy), uSource, uMesh, uLut,
+        uBlack, uWhite, uDpc, true, uWb, uCcm, uTrilinear, uAgx);
+    }`);
+  const stageProgram = gl.createProgram()!;
+  gl.attachShader(stageProgram, vertex);
+  gl.attachShader(stageProgram, fragment);
+  gl.linkProgram(stageProgram);
+  if (!gl.getProgramParameter(stageProgram, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(stageProgram) ?? 'ISP link');
+  gl.useProgram(stageProgram);
+  const uniform = (name: string) => gl.getUniformLocation(stageProgram, name);
+  gl.uniform1i(uniform('uSource'), 1);
+  gl.uniform1i(uniform('uLut'), 2);
+  gl.uniform1i(uniform('uMesh'), 3);
+  gl.uniform4fv(uniform('uBlack'), [...pipeline.black_DN]);
+  gl.uniform1f(uniform('uWhite'), pipeline.white_DN);
+  gl.uniform2fv(uniform('uDpc'), pipeline.thresholds);
+  gl.uniform3fv(uniform('uWb'), [...pipeline.wb]);
+  gl.uniformMatrix3fv(uniform('uCcm'), false, pipeline.ccm);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.viewport(0, 0, w, h);
+  const stages = pipelineModes.map(({ interpolation, tone }) => {
+    gl.uniform1i(uniform('uTrilinear'), Number(interpolation === 'trilinear'));
+    gl.uniform1i(uniform('uAgx'), Number(tone === 'agx'));
+    let previous = rawTexture;
+    return Array.from({ length: 8 }, (_, i) => {
+      const target = pingPong[i % 2]!;
+      gl.bindTexture(gl.TEXTURE_2D, previous);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('ISP framebuffer incomplete');
+      gl.uniform1i(uniform('uStage'), i + 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const pixels = pipeline.coordinates.map(([x, y]) => {
+        const pixel = new Float32Array(4);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, pixel);
+        return Array.from(pixel.slice(0, i < 4 ? 1 : 3));
+      });
+      const error = gl.getError();
+      if (error !== gl.NO_ERROR) throw new Error('ISP GL error ' + error + ' at stage ' + (i + 1));
+      previous = target;
+      return pixels;
+    });
+  });
+  return { renderer, samples, stages };
 }
 
 describe.skipIf(process.platform !== 'darwin')('Ch.6–9 Metal GPU shader parity', () => {
   let samples: number[][];
   let renderer: string;
+  let stages: number[][][][];
 
   beforeAll(async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ptp-metal-parity-'));
     try {
       const path = join(dir, 'parity.html');
       const glsl = Object.values(kernels).map(kernel => kernel?.glsl ?? '').join('\n');
-      await writeFile(path, `<!doctype html><meta charset="UTF-8"><pre id="result"></pre><script>
+      await writeFile(path, '<!doctype html><meta charset="UTF-8"><pre id="result"></pre><script src="parity.js"></script>');
+      await writeFile(join(dir, 'parity.js'), `
         const result = document.getElementById('result');
         try {
           const run = (${exerciseGpu.toString()});
           result.textContent = JSON.stringify(run(${JSON.stringify(glsl)}, ${JSON.stringify(fixtures)},
-            ${JSON.stringify(raw)}, ${JSON.stringify(lut)}));
+            ${JSON.stringify(raw)}, ${JSON.stringify(lut)}, ${JSON.stringify(pipelineFixture)}, ${JSON.stringify(modes)}));
         } catch (error) { result.textContent = JSON.stringify({ error: String(error) }); }
-      </script>`);
+      `);
       const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
       const { stdout } = await promisify(execFile)(chrome, ['--headless=new', '--use-gl=angle', '--use-angle=metal',
         '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
@@ -189,7 +292,7 @@ describe.skipIf(process.platform !== 'darwin')('Ch.6–9 Metal GPU shader parity
       if (!payload) throw new Error('Missing Chrome parity output');
       const result = JSON.parse(payload.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'));
       if (result.error) throw new Error(result.error);
-      ({ samples, renderer } = result);
+      ({ samples, renderer, stages } = result);
     } finally {
       await rm(dir, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -202,5 +305,18 @@ describe.skipIf(process.platform !== 'darwin')('Ch.6–9 Metal GPU shader parity
 
   for (const [i, { kernel, expression, expected, precision }] of fixtures.entries()) {
     it(`${kernel} · ${precision} · ${expression}`, () => expectParity(samples[i]!, expected, precision));
+  }
+  for (const [mode, { interpolation, tone }] of modes.entries()) {
+    for (const [p, [x, y]] of coordinates.entries()) {
+      it(`matches all 8 ISP stages for ${interpolation}/${tone} at (${x}, ${y})`, () => {
+        for (const [i, expected] of expectedStages[mode]![p]!.entries()) {
+          try {
+            expectParity(stages[mode]![i]![p]!, expected, 'float');
+          } catch (error) {
+            throw new Error(`Stage ${i + 1}: GPU ${stages[mode]![i]![p]} vs CPU ${expected}`, { cause: error });
+          }
+        }
+      });
+    }
   }
 });

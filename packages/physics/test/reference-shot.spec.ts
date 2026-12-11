@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REFERENCE_SHOT, REFERENCE_SHOT_LIMITS, sanitizeReferenceShot } from '@ptp/physics';
+import { REFERENCE_SHOT, REFERENCE_SHOT_LIMITS, mergeReferenceShotOverrides, sanitizeReferenceShot } from '@ptp/physics';
 
 describe('reference shot', () => {
   it('exposes the frozen default card', () => {
@@ -25,5 +25,12 @@ describe('reference shot', () => {
     for (const invalid of [undefined, null, [], 5, 'invalid', Object.create({ iso: 400 })]) {
       expect(sanitizeReferenceShot(invalid)).toEqual({});
     }
+  });
+
+  it('merges valid incoming overrides even when persisted fields are malformed', () => {
+    expect(mergeReferenceShotOverrides(null, { shutter_s: .01 })).toEqual({ shutter_s: .01 });
+    expect(mergeReferenceShotOverrides({ fNumber: 2, iso: 0, wbK: 6504 },
+      { iso: 800, fNumber: 4, wbK: 'invalid', focalLength_mm: 85 }))
+      .toEqual({ fNumber: 4, iso: 800, wbK: 6504 });
   });
 });

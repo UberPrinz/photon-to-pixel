@@ -91,12 +91,18 @@ it('supports a 33³ LUT and applies the look in linear light before display enco
   const lut = isp.createLut3d(33, rgb => isp.mapRgb(rgb, value => value * .5));
   expect(isp.sampleLut3d(lut, [.76, .25, 1], 'tetrahedral')).toEqual([.38, .125, .5]);
   for (const name of ['warm-film', 'teal-orange', 'contrast-mono'] as const) {
-    expect(isp.teachingLut(name).data.length).toBe(17 ** 3 * 3);
+    expect(isp.teachingLut(name).data.length).toBe(33 ** 3 * 3);
+    expect(isp.teachingLut(name, 17).data.length).toBe(17 ** 3 * 3);
+  }
+  for (const size of [17, 33]) {
+    const { scale, offset } = isp.lut3dTextureTransform(size);
+    expect(offset).toBeCloseTo(0.5 / size, 15);
+    expect(scale + offset).toBeCloseTo((size - 0.5) / size, 15);
   }
   const probe = isp.evaluateIspProbe(new Float64Array(25).fill(50), 5, 5, 2, 2, {
     black_DN: [0, 0, 0, 0], white_DN: 100, wb: [1, 1, 1], demosaic: 'malvar', ccm: identity, lut,
   });
-  expect(Object.keys(probe)).toHaveLength(8);
+  expect([probe.black, probe.defect, probe.shading, probe.balanced]).toEqual([.5, .5, .5, .5]);
   expect(probe.graded).toEqual([.25, .25, .25]);
   expect(probe.output[0]).toBeCloseTo(.5370987304831942, 13);
 });

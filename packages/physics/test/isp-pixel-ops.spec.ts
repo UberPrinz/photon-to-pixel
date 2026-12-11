@@ -1,6 +1,7 @@
 import type { PixelBuffer, PixelJob, PixelJobResult } from '@ptp/lab-contract/pixel';
 import { expect, it } from 'vitest';
 import { createPixelDispatcher, runPixelJob } from '../src/px-ops.ts';
+import { computeHdrTileGrid } from '../src/display/hdrMerge.ts';
 
 const identity = { t: 'job', jobId: 1, labId: 'ch8.hdrplus-merge', seq: 1 } as const;
 const makeBuffer = (buffer: ArrayBuffer, w: number, h: number, format: string): PixelBuffer =>
@@ -62,6 +63,27 @@ it('reuses FFT preparation across Wiener and preview/full requests, then invalid
   expect(dispatch(request)).toMatchObject({ t: 'error', code: 'BAD_PARAMS' });
 });
 
+it('keeps only the active HDR+ burst and writes directly into a recycled 2× output', () => {
+  const dispatch = createPixelDispatcher();
+  const inputs = [0.25, 0.75].map(sample =>
+    makeBuffer(new Float32Array(16 ** 2).fill(sample).buffer, 16, 16, 'f32'));
+  const request = { ...identity, op: 'hdrplus.merge', params: { searchRadius_px: 0 } } as const;
+  const output = new ArrayBuffer(32 ** 2 * Float32Array.BYTES_PER_ELEMENT);
+  dispatch({ t: 'asset', assetKey: 'burst-1', inputs: inputs.slice(0, 1) });
+  const first = done(dispatch({ ...request, assetKey: 'burst-1', outBuffers: [output] }));
+  expect(first.outputs[0]!.buffer).toBe(output);
+  expect(new Float32Array(output)[0]).toBe(.25);
+  dispatch({ t: 'asset', assetKey: 'burst-2', inputs: inputs.slice(1) });
+  const active = done(dispatch({ ...request, assetKey: 'burst-2', outBuffers: [output] }));
+  expect(active.outputs[0]!.buffer).toBe(output);
+  expect(new Float32Array(output)[0]).toBe(.75);
+  expect(dispatch({ ...request, op: 'stats.histogram', assetKey: 'burst-1' })).toMatchObject({ t: 'error', code: 'BAD_PARAMS' });
+  dispatch({ t: 'dispose', labId: request.labId });
+  for (const assetKey of ['burst-1', 'burst-2']) {
+    expect(dispatch({ ...request, assetKey })).toMatchObject({ t: 'error', code: 'BAD_PARAMS' });
+  }
+});
+
 it.each([[256, 192, 'y'], [192, 144, 'rgb']] as const)(
   'produces a 2× image from eight %i × %i frames in %s mode', (w, h, mode) => {
     const dispatch = createPixelDispatcher();
@@ -69,6 +91,9 @@ it.each([[256, 192, 'y'], [192, 144, 'rgb']] as const)(
     const inputs = Array.from({ length: 8 }, () => makeBuffer(frame, w, h, 'rgbf32'));
     const result = done(dispatch({ ...identity, op: 'hdrplus.merge', inputs, params: { mode, searchRadius_px: 0 } }));
     expect(result.scalars?.frameCount).toBe(8);
+    expect(computeHdrTileGrid(w, h)).toMatchObject(w === 256
+      ? { columns: 33, rows: 25, tileCount: 825 } : { columns: 25, rows: 19, tileCount: 475 });
+    expect(result.scalars?.tileCount).toBe(computeHdrTileGrid(w, h).tileCount);
     expect(result.outputs[0]).toMatchObject({ w: 2 * w, h: 2 * h, format: 'rgbf32' });
     const pixels = new Float32Array(result.outputs[0]!.buffer);
     expect(pixels[0]).toBe(.5);

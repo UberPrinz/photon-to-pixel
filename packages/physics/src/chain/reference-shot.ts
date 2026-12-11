@@ -37,3 +37,8 @@ export function sanitizeReferenceShot(input: unknown): ReferenceShotOverrides {
   }
   return clean;
 }
+
+/** Keep valid persisted fields and apply valid incoming fields over them. */
+export function mergeReferenceShotOverrides(persisted: unknown, incoming: unknown): ReferenceShotOverrides {
+  return { ...sanitizeReferenceShot(persisted), ...sanitizeReferenceShot(incoming) };
+}

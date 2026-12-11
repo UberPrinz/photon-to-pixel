@@ -5,6 +5,13 @@ export const LSC_COLS = 17;
 export const LSC_ROWS = 13;
 export type LscMesh = readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
 
+/** RGBA32F texture upload in RGGB phase order. */
+export function packLscMesh(mesh: LscMesh): Float32Array<ArrayBuffer> {
+  const cells = LSC_COLS * LSC_ROWS;
+  if (mesh.some(plane => plane.length !== cells)) throw new RangeError('LSC_MESH_SHAPE');
+  return Float32Array.from({ length: 4 * cells }, (_, i) => mesh[i % 4]![Math.floor(i / 4)]!);
+}
+
 export function bilinearGain(corners: BayerLevels, u: number, v: number): number {
   const [a, b, c, d] = corners;
   return (1 - v) * ((1 - u) * a + u * b) + v * ((1 - u) * c + u * d);

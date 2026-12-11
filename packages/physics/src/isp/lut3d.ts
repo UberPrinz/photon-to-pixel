@@ -7,8 +7,16 @@ export interface Lut3d {
   data: Float64Array;
 }
 
-export function createLut3d(size: number, grade: (rgb: Rgb) => Rgb): Lut3d {
+export const DEFAULT_LUT3D_SIZE = 33;
+
+/** Maps [0, 1] onto the centers of the first and last texels for hardware filtering. */
+export function lut3dTextureTransform(size: number): { scale: number; offset: number } {
   if (!Number.isInteger(size) || size < 2) throw new RangeError('LUT_SIZE');
+  return { scale: (size - 1) / size, offset: 0.5 / size };
+}
+
+export function createLut3d(size: number, grade: (rgb: Rgb) => Rgb): Lut3d {
+  lut3dTextureTransform(size);
   const data = new Float64Array(size ** 3 * 3);
   for (let b = 0; b < size; b++) {
     for (let g = 0; g < size; g++) {
@@ -52,8 +60,8 @@ export function sampleLut3d(lut: Lut3d, rgb: Rgb, method: 'trilinear' | 'tetrahe
 
 export type TeachingLook = 'warm-film' | 'teal-orange' | 'contrast-mono';
 
-export function teachingLut(look: TeachingLook): Lut3d {
-  return createLut3d(17, rgb => {
+export function teachingLut(look: TeachingLook, size = DEFAULT_LUT3D_SIZE): Lut3d {
+  return createLut3d(size, rgb => {
     const [r, g, b] = rgb;
     const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const contrast = (value: number) => value ** 2 * (3 - 2 * value);

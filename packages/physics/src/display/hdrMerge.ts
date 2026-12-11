@@ -4,11 +4,20 @@ import type { ComplexSpectrum } from '../isp/fft2d.ts';
 
 export const HDR_TILE_SIZE_px = 16;
 const tileSize = HDR_TILE_SIZE_px;
-const halfTile = tileSize / 2;
 const area = tileSize ** 2;
 const kr = 0.2126, kg = 0.7152, kb = 0.0722;
 const window1d = Float64Array.from({ length: tileSize }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / tileSize));
 const window2d = Float64Array.from({ length: area }, (_, i) => window1d[i % tileSize]! * window1d[Math.floor(i / tileSize)]!);
+
+export function computeHdrTileGrid(width: number, height: number, tileSize = HDR_TILE_SIZE_px) {
+  if (![width, height, tileSize].every(value => Number.isSafeInteger(value) && value > 0) || tileSize % 2 !== 0) {
+    throw new RangeError('HDR_TILE_GRID');
+  }
+  const stride_px = tileSize / 2;
+  const columns = Math.ceil(width / stride_px) + 1;
+  const rows = Math.ceil(height / stride_px) + 1;
+  return { columns, rows, stride_px, origin_px: -stride_px, tileCount: columns * rows };
+}
 
 export interface TileShift {
   dx_px: number;
@@ -158,8 +167,11 @@ export function prepareFftBurst(
     return pyramid(y, w_px, h_px);
   });
   const tiles: FftBurstCache['tiles'][number][] = [];
-  for (let y = -halfTile; y < h_px; y += halfTile) {
-    for (let x = -halfTile; x < w_px; x += halfTile) {
+  const grid = computeHdrTileGrid(w_px, h_px);
+  for (let row = 0; row < grid.rows; row++) {
+    const y = grid.origin_px + row * grid.stride_px;
+    for (let col = 0; col < grid.columns; col++) {
+      const x = grid.origin_px + col * grid.stride_px;
       const shifts = pyramids.map((levels, i) =>
         i === 0 ? { dx_px: 0, dy_px: 0 } : matchTile(pyramids[0]!, levels, x, y, searchRadius_px, subpixel));
       const tileFrames = frames.map((frame, f): FftTileFrame => {
@@ -201,9 +213,27 @@ export interface BurstFusion {
   scale?: 1 | 2;
 }
 
-export function fuseFftBurst(cache: FftBurstCache, { c = 8, sigma = 0.02, noiseSlope = 0, scale = 1 }: BurstFusion = {}) {
+export interface BurstFusionResult<Pixels extends Float32Array | Float64Array> {
+  pixels: Pixels;
+  w_px: number;
+  h_px: number;
+  channels: 1 | 3;
+  tileCount: number;
+}
+
+export function fuseFftBurst(cache: FftBurstCache, options?: BurstFusion): BurstFusionResult<Float64Array<ArrayBuffer>>;
+export function fuseFftBurst(
+  cache: FftBurstCache, options: BurstFusion, output: Float32Array<ArrayBuffer>,
+): BurstFusionResult<Float32Array<ArrayBuffer>>;
+export function fuseFftBurst(
+  cache: FftBurstCache, { c = 8, sigma = 0.02, noiseSlope = 0, scale = 1 }: BurstFusion = {},
+  output?: Float32Array<ArrayBuffer>,
+) {
   if (!(c >= 0 && sigma >= 0 && noiseSlope >= 0) || (scale !== 1 && scale !== 2)) throw new RangeError('WIENER_PARAMS');
   const { w_px, h_px, channels, mode, frameCount } = cache;
+  const w = w_px * scale, h = h_px * scale;
+  const outputLength = w * h * channels;
+  if (output && output.length !== outputLength) throw new RangeError('HDR_OUTPUT_SHAPE');
   const pixels = new Float64Array(w_px * h_px * channels);
   const spectralChannels = mode === 'rgb' ? 3 : 1;
   const merged = Array.from({ length: spectralChannels }, (): ComplexSpectrum =>
@@ -264,12 +294,16 @@ export function fuseFftBurst(cache: FftBurstCache, { c = 8, sigma = 0.02, noiseS
       }
     }
   }
-  if (scale === 1) return { pixels, w_px, h_px, channels };
-  const w = w_px * scale, h = h_px * scale;
-  const enlarged = Float64Array.from({ length: w * h * channels }, (_, i) => {
+  const result = { w_px: w, h_px: h, channels, tileCount: cache.tiles.length };
+  if (scale === 1) {
+    output?.set(pixels);
+    return { ...result, pixels: output ?? pixels };
+  }
+  const enlarged = output ?? new Float64Array(outputLength);
+  for (let i = 0; i < enlarged.length; i++) {
     const j = Math.floor(i / channels);
-    return bilinearAt(pixels, w_px, h_px, (j % w + 0.5) / scale - 0.5,
+    enlarged[i] = bilinearAt(pixels, w_px, h_px, (j % w + 0.5) / scale - 0.5,
       (Math.floor(j / w) + 0.5) / scale - 0.5, i % channels, channels);
-  });
-  return { pixels: enlarged, w_px: w, h_px: h, channels };
+  }
+  return { ...result, pixels: enlarged };
 }

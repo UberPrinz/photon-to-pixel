@@ -19,6 +19,64 @@ export function seidelOpd_um(x: number, y: number, field: number, c: SeidelCoeff
     + c.distortion_um * field * field * hx;
 }
 
+export interface SeidelPsfParams extends SeidelCoefficients {
+  field?: number;
+  /** Signed chromatic shift per normalized pupil radius, in image-plane coordinates. */
+  chromaShift?: number;
+  maxRadius?: number;
+}
+
+export const SEIDEL_PSF_MAX_RADIUS = 4;
+
+/** Geometric PSF on [-maxRadius, maxRadius]², normalized by the sampled pupil count. */
+export function buildSeidelPsfGrid(params: SeidelPsfParams, gridSize: 32 | 64 = 64): Float32Array<ArrayBuffer> {
+  const { field = 0.85, chromaShift = 0, maxRadius = SEIDEL_PSF_MAX_RADIUS } = params;
+  if ((gridSize !== 32 && gridSize !== 64) || !(maxRadius > 0) || !Number.isFinite(maxRadius)) {
+    throw new RangeError('SEIDEL_PSF_GRID');
+  }
+  const density = new Float64Array(gridSize ** 2);
+  const weightsX = new Float64Array(gridSize);
+  let rays = 0;
+  const sigma = 0.16;
+  const gauss = (d: number) => Math.exp(-0.5 * (d / sigma) ** 2);
+  const coordinate = (i: number) => (2 * i / (gridSize - 1) - 1) * maxRadius;
+  for (let iy = -4; iy <= 4; iy++) {
+    for (let ix = -4; ix <= 4; ix++) {
+      const x = ix / 4.2, y = iy / 4.2, r2 = x * x + y * y;
+      if (r2 > 1) continue;
+      const f2 = field * field;
+      const radial = 4 * params.spherical_um * r2 + 2 * params.fieldCurvature_um * f2;
+      const coma = params.coma_um * field;
+      const dx = x * radial + coma * (r2 + 2 * x * x) + 2 * params.astigmatism_um * f2 * x
+        + params.distortion_um * f2 * field;
+      const dy = y * radial + 2 * coma * x * y;
+      const rayX = 0.48 * dx + chromaShift * x, rayY = 0.48 * dy + chromaShift * y;
+      for (let i = 0; i < gridSize; i++) weightsX[i] = gauss(coordinate(i) - rayX);
+      for (let j = 0; j < gridSize; j++) {
+        const weightY = gauss(coordinate(j) - rayY);
+        for (let i = 0; i < gridSize; i++) {
+          const k = j * gridSize + i;
+          density[k] = density[k]! + weightY * weightsX[i]!;
+        }
+      }
+      rays++;
+    }
+  }
+  return Float32Array.from(density, value => value / rays);
+}
+
+export function sampleSeidelPsfGrid(grid: ArrayLike<number>, x: number, y: number, maxRadius = SEIDEL_PSF_MAX_RADIUS): number {
+  const size = Math.sqrt(grid.length);
+  if (Math.abs(x) > maxRadius || Math.abs(y) > maxRadius) return 0;
+  const u = (x / maxRadius + 1) * 0.5 * (size - 1);
+  const v = (y / maxRadius + 1) * 0.5 * (size - 1);
+  const i = Math.min(Math.floor(u), size - 2), j = Math.min(Math.floor(v), size - 2);
+  const a = grid[j * size + i]!, b = grid[j * size + i + 1]!;
+  const c = grid[(j + 1) * size + i]!, d = grid[(j + 1) * size + i + 1]!;
+  const top = a + (u - i) * (b - a), bottom = c + (u - i) * (d - c);
+  return top + (v - j) * (bottom - top);
+}
+
 export function asphereSagAndSlope(r_mm: number, radius_mm: number, shape?: Asphere) {
   const r2 = r_mm * r_mm;
   const curvature_mm_inv = 1 / radius_mm;

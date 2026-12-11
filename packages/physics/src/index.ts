@@ -1,4 +1,4 @@
-export { REFERENCE_SHOT, REFERENCE_SHOT_LIMITS, sanitizeReferenceShot } from './chain/reference-shot.ts';
+export { REFERENCE_SHOT, REFERENCE_SHOT_LIMITS, sanitizeReferenceShot, mergeReferenceShotOverrides } from './chain/reference-shot.ts';
 export * as optics from './optics/index.ts';
 export * as camera from './camera/index.ts';
 export * as data from './data/index.ts';

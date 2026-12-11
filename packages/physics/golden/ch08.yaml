@@ -14,9 +14,8 @@
     - [0.7575757575758, 0.2424242424242]
     - [0.9259259259259, 0.0740740740741]
 
-# Research Gaussian [0.1, 0.103767, 0.146959, 0.340380, 0.659620, 0.853041, 0.896233, 0.9].
-# Research USM [0.1, 0.094350, 0.029561, -0.260570, 1.260570, 0.970439, 0.905650, 0.9].
-# Expected values use normalized exp(-distance² / 2) over the seven taps.
+# Research §8.2 uses seven normalized exp(-distance² / 2) taps with clamped endpoints.
+# At i=1 only the distance-3 tap crosses the step, which also fixes the associated USM value.
 - id: "8.2"
   source: "docs/research/04_computational_hdr_codec_and_display.md:109"
   fn: display/denoiseSharpen#unsharpMask

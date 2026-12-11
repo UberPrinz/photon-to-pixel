@@ -1,8 +1,8 @@
-import { circularMtf, airyIntensityAtPhase } from '../../../physics/src/optics/diffractionMtf.ts';
+import { circularMtf, airyIntensityAtPhase, sampleAiryLut1D } from '../../../physics/src/optics/diffractionMtf.ts';
 import { naturalVignetting } from '../../../physics/src/optics/doubleGauss.ts';
 import { fresnelDielectric } from '../../../physics/src/optics/fresnel.ts';
 import { wavelengthToXyzWyman, WYMAN_LOBES } from '../../../physics/src/optics/hvsColorimetry.ts';
-import { seidelOpd_um } from '../../../physics/src/optics/seidel.ts';
+import { sampleSeidelPsfGrid, seidelOpd_um } from '../../../physics/src/optics/seidel.ts';
 import type { ShaderKernelRegistry, ShaderKernelSpec } from '../spec.ts';
 
 const wymanChannels = WYMAN_LOBES.map(lobes => lobes.map(([gain, center, left, right]) =>
@@ -63,6 +63,32 @@ float ptp_circular_mtf(float normalizedFrequency) {
 }
 `;
 
+const airyLut = `
+float ptp_airy_lut(highp sampler2D lut, float radiusX, float maxRadiusX) {
+  float r = abs(radiusX);
+  if (r > maxRadiusX) return 0.0;
+  int size = textureSize(lut, 0).x;
+  float grid = (r / maxRadiusX) * float(size - 1);
+  int i = min(int(floor(grid)), size - 2);
+  return mix(texelFetch(lut, ivec2(i, 0), 0).r, texelFetch(lut, ivec2(i + 1, 0), 0).r, grid - float(i));
+}
+`;
+
+const seidelPsf = `
+vec3 ptp_seidel_psf_lut(highp sampler2D lut, vec2 imagePosition, float maxRadius) {
+  if (any(greaterThan(abs(imagePosition), vec2(maxRadius)))) return vec3(0.0);
+  ivec2 size = textureSize(lut, 0);
+  vec2 grid = (0.5 * (imagePosition / maxRadius + 1.0)) * vec2(size - 1);
+  ivec2 base = min(ivec2(floor(grid)), size - 2);
+  vec2 f = grid - vec2(base);
+  vec3 a = texelFetch(lut, base, 0).rgb;
+  vec3 b = texelFetch(lut, base + ivec2(1, 0), 0).rgb;
+  vec3 c = texelFetch(lut, base + ivec2(0, 1), 0).rgb;
+  vec3 d = texelFetch(lut, base + ivec2(1, 1), 0).rgb;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+`;
+
 const seidel = `
 float ptp_seidel_opd(float x, float y, float field, float spherical_um, float coma_um,
     float astigmatism_um, float fieldCurvature_um, float distortion_um) {
@@ -98,6 +124,10 @@ float ptp_natural_vignetting(float field_deg) {
 const kernels: readonly ShaderKernelSpec[] = [
   { id: 'ptp_wavelength_to_xyz_wyman', group: 'optics', glsl: wyman, reference: wavelengthToXyzWyman },
   { id: 'ptp_airy_intensity', group: 'optics', glsl: airy, reference: airyIntensityAtPhase },
+  { id: 'ptp_airy_lut', group: 'optics', glsl: airyLut,
+    reference: (radiusX = 0, maxRadiusX = 32, ...lut) => sampleAiryLut1D(lut, radiusX, maxRadiusX) },
+  { id: 'ptp_seidel_psf_lut', group: 'optics', glsl: seidelPsf,
+    reference: (x = 0, y = 0, maxRadius = 4, ...grid) => [sampleSeidelPsfGrid(grid, x, y, maxRadius), 0, 0] },
   { id: 'ptp_circular_mtf', group: 'optics', glsl: circular, reference: circularMtf },
   { id: 'ptp_natural_vignetting', group: 'optics', glsl: vignetting, reference: naturalVignetting },
   { id: 'ptp_fresnel_dielectric', group: 'optics', glsl: fresnel, reference: (angle = 0, ni = 1, nt = 1) => {

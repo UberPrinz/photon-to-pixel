@@ -231,11 +231,17 @@ export function runPixelJob(job: PixelJob, context: PixelContext = {}, now_ms?: 
           cache = prepareFftBurst(burst, w, h, { ...options, channels });
           context.burst?.set(options, cache);
         }
-        const result = fuseFftBurst(cache, { c: number('c', 8, 0), sigma: number('sigma', 0.02, 0),
-          noiseSlope: number('noiseSlope', 0, 0),
-          scale: number('outputScale', job.scale === 'preview' ? 1 : 2, 1, 2, true) as 1 | 2 });
-        append('merged', Float32Array.from(result.pixels), result.w_px, result.h_px, result.channels === 3 ? 'rgbf32' : 'f32');
-        scalars = { frameCount: cache.frameCount, tileCount: cache.tiles.length };
+        const scale = number('outputScale', job.scale === 'preview' ? 1 : 2, 1, 2, true) as 1 | 2;
+        const fusion = { c: number('c', 8, 0), sigma: number('sigma', 0.02, 0),
+          noiseSlope: number('noiseSlope', 0, 0), scale };
+        const length = cache.w_px * cache.h_px * cache.channels * scale ** 2;
+        const preferred = job.outBuffers?.[0];
+        const target = preferred instanceof ArrayBuffer && !used.has(preferred)
+          && preferred.byteLength === length * Float32Array.BYTES_PER_ELEMENT
+          ? new Float32Array(preferred) : new Float32Array(length);
+        const { pixels, w_px, h_px, channels, tileCount } = fuseFftBurst(cache, fusion, target);
+        outputs.push({ key: 'merged', buffer: pixels.buffer, w: w_px, h: h_px, format: channels === 3 ? 'rgbf32' : 'f32' });
+        scalars = { frameCount: cache.frameCount, tileCount };
         break;
       }
       case 'jpeg.image': {
@@ -276,23 +282,20 @@ export function runPixelJob(job: PixelJob, context: PixelContext = {}, now_ms?: 
 export function createPixelDispatcher(now_ms?: () => number, spotOptics?: SpotOptics) {
   const assets = new Map<string, readonly PixelBuffer[]>();
   const labAssets = new Map<PixelJob['labId'], Set<string>>();
-  const bursts = new Map<PixelJob['labId'], Map<string, { signature: string; cache: FftBurstCache }>>();
-  const invalidate = (assetKey: string) => {
-    for (const entries of bursts.values()) entries.delete(assetKey);
-  };
+  const bursts = new Map<PixelJob['labId'], { key: string; prepared?: { signature: string; cache: FftBurstCache } }>();
   const releaseAsset = (labId: PixelJob['labId'], key: string) => {
     const linked = labAssets.get(labId);
     linked?.delete(key);
     if (!linked?.size) labAssets.delete(labId);
-    const cache = bursts.get(labId);
-    cache?.delete(key);
-    if (!cache?.size) bursts.delete(labId);
+    if (bursts.get(labId)?.key === key) bursts.delete(labId);
     if (![...labAssets.values()].some(keys => keys.has(key))) assets.delete(key);
   };
   return (request: PixelJobRequest): PixelJobResult | undefined => {
     if (request.t === 'asset') {
       assets.set(request.assetKey, request.inputs);
-      invalidate(request.assetKey);
+      for (const slot of bursts.values()) {
+        if (slot.key === request.assetKey) delete slot.prepared;
+      }
       return;
     }
     if (request.t === 'dispose') {
@@ -308,6 +311,10 @@ export function createPixelDispatcher(now_ms?: () => number, spotOptics?: SpotOp
     if (request.t === 'cancel') return;
     const context: PixelContext = spotOptics ? { spotOptics } : {};
     const key = request.assetKey;
+    if (request.op === 'hdrplus.merge') {
+      const previous = bursts.get(request.labId);
+      if (previous && previous.key !== key) releaseAsset(request.labId, previous.key);
+    }
     if (key !== undefined) {
       const registered = assets.get(key);
       if (registered) {
@@ -320,20 +327,21 @@ export function createPixelDispatcher(now_ms?: () => number, spotOptics?: SpotOp
         linked.add(key);
       }
       if (request.op === 'hdrplus.merge') {
-        let entries = bursts.get(request.labId);
-        if (!entries) {
-          entries = new Map();
-          bursts.set(request.labId, entries);
+        let slot = bursts.get(request.labId);
+        if (!slot) {
+          slot = { key };
+          bursts.set(request.labId, slot);
         }
-        const cacheByAsset = entries;
-        if (request.inputs) cacheByAsset.delete(key);
+        const current = slot;
+        if (request.inputs) delete current.prepared;
         const signature = (options: BurstPreparation) => JSON.stringify(options);
         context.burst = {
           get: options => {
-            const found = cacheByAsset.get(key);
-            return found?.signature === signature(options) ? found.cache : undefined;
+            if (current.prepared?.signature === signature(options)) return current.prepared.cache;
+            delete current.prepared;
+            return undefined;
           },
-          set: (options, cache) => cacheByAsset.set(key, { signature: signature(options), cache }),
+          set: (options, cache) => { current.prepared = { signature: signature(options), cache }; },
         };
       }
     }

@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { beforeAll, expect, it } from 'vitest';
+import { buildAiryLut1D } from '../../physics/src/optics/diffractionMtf.ts';
+import { buildSeidelPsfGrid } from '../../physics/src/optics/seidel.ts';
 import { shaderKernels } from '../src/index.ts';
 import type { ShaderKernelSpec } from '../src/spec.ts';
 import { expectParity } from './parity-harness.ts';
@@ -16,10 +18,15 @@ interface Sample {
 
 const floatSamples = (...args: number[][]): Sample[] => args.map(values => ({ args: values, precision: 'float' }));
 const byteSamples = (...args: number[][]): Sample[] => args.map(values => ({ args: values, precision: 'unorm8' }));
+const airyLut = buildAiryLut1D(256, 32);
+const seidelGrid = buildSeidelPsfGrid({ spherical_um: 0.6, coma_um: 0.36, astigmatism_um: -0.2,
+  fieldCurvature_um: 0, distortion_um: 0, chromaShift: 0.08 }, 32);
 
 const cases: Record<string, Sample[]> = {
   ptp_wavelength_to_xyz_wyman: floatSamples(...[380, 442, 487, 530.9, 550, 568.8, 599.8, 650, 780].map(nm => [nm])),
   ptp_airy_intensity: [...floatSamples(...[0, .2, 1, 2, 5, 7.99, 8, 15, 32, 100].map(x => [x])), ...byteSamples([3.83170597], [7.01558667])],
+  ptp_airy_lut: floatSamples(...[0, 0.2, -2, 3.83170597, 7.2, 15, 32, 33].map(x => [x, 32])),
+  ptp_seidel_psf_lut: floatSamples([0, 0, 4], [.24, -.37, 4], [-.75, .13, 4], [1.5, .63, 4], [4, 0, 4], [4.01, 0, 4]),
   ptp_circular_mtf: [...floatSamples([0], [.2], [.5], [.8], [.95], [1], [1.2]), ...byteSamples([.99995])],
   ptp_fresnel_dielectric: [...floatSamples([0, 1, 1.5168], [45, 1, 1.5168], [50, 1.5168, 1], [65, 1, 1]),
     ...byteSamples([56.603826, 1, 1.5168], [85, 1, 1.5168])],
@@ -44,10 +51,13 @@ const kernels = Object.values({ ...shaderKernels.optics, ...shaderKernels.camera
   .filter((kernel): kernel is ShaderKernelSpec => kernel !== undefined);
 
 const rows = kernels.flatMap(kernel => cases[kernel.id]!.map(sample => {
-  const reference = kernel.reference(...sample.args);
+  const texture = kernel.id === 'ptp_airy_lut' ? airyLut : kernel.id === 'ptp_seidel_psf_lut' ? seidelGrid : [];
+  const reference = kernel.reference(...sample.args, ...texture);
   const args = sample.args.map((value, i) => kernel.id === 'ptp_hash_shot_read_noise' && i === 2
     ? `${value}u` : glslNumber(value));
-  const invocation = `${kernel.id}(${args.join(', ')})`;
+  const invocation = kernel.id === 'ptp_airy_lut' ? `ptp_airy_lut(airyTex, ${args.join(', ')})`
+    : kernel.id === 'ptp_seidel_psf_lut' ? `ptp_seidel_psf_lut(seidelTex, vec2(${args[0]}, ${args[1]}), ${args[2]})`
+      : `${kernel.id}(${args.join(', ')})`;
   const expr = Array.isArray(reference) ? `vec4(${invocation}, 1.0)` : `vec4(${invocation}, 0.0, 0.0, 1.0)`;
   return { kernel, expr, reference: typeof reference === 'number' ? [reference] : reference, precision: sample.precision };
 }));
@@ -55,6 +65,8 @@ const fragment = `#version 300 es
 precision highp float;
 precision highp int;
 uniform int row;
+uniform highp sampler2D airyTex;
+uniform highp sampler2D seidelTex;
 out vec4 pixel;
 ${kernels.map(kernel => kernel.glsl).join('\n')}
 void main() {
@@ -99,6 +111,17 @@ try {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const row = gl.getUniformLocation(program, 'row');
+  function upload(name, unit, width, height, data) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, width, height, 0, gl.RED, gl.FLOAT, new Float32Array(data));
+    gl.uniform1i(gl.getUniformLocation(program, name), unit);
+  }
+  upload('airyTex', 1, 256, 1, ${JSON.stringify(Array.from(airyLut))});
+  upload('seidelTex', 2, 32, 32, ${JSON.stringify(Array.from(seidelGrid))});
+  gl.activeTexture(gl.TEXTURE0);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.disable(gl.DITHER);

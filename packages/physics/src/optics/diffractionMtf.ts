@@ -1,4 +1,5 @@
 const J1_FIRST_ZERO = 3.8317059702075125;
+export const AIRY_LUT_MAX_RADIUS_X = 32;
 
 /** J1 power series, periodic quadrature, and large-argument Hankel expansion. */
 export function besselJ1(x: number): number {
@@ -43,6 +44,22 @@ export function besselJ1(x: number): number {
 
 export function airyIntensityAtPhase(phase_rad: number): number {
   return phase_rad === 0 ? 1 : (besselJ1(phase_rad) / (phase_rad / 2)) ** 2;
+}
+
+/** Peak-normalized Airy intensity, sampled uniformly from zero to maxRadiusX (Bessel argument). */
+export function buildAiryLut1D(size = 256, maxRadiusX = AIRY_LUT_MAX_RADIUS_X): Float32Array<ArrayBuffer> {
+  if (!Number.isSafeInteger(size) || size < 2 || !(maxRadiusX > 0) || !Number.isFinite(maxRadiusX)) {
+    throw new RangeError('AIRY_LUT_GRID');
+  }
+  return Float32Array.from({ length: size }, (_, i) => airyIntensityAtPhase(maxRadiusX * (i / (size - 1))));
+}
+
+export function sampleAiryLut1D(lut: ArrayLike<number>, radiusX: number, maxRadiusX = AIRY_LUT_MAX_RADIUS_X): number {
+  const radius = Math.abs(radiusX);
+  if (radius > maxRadiusX) return 0;
+  const u = radius / maxRadiusX * (lut.length - 1);
+  const i = Math.min(Math.floor(u), lut.length - 2);
+  return lut[i]! + (u - i) * (lut[i + 1]! - lut[i]!);
 }
 
 export function airyIntensity(radius_um: number, wavelength_nm: number, fNumber: number): number {
