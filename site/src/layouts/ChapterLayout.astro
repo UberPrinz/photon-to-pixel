@@ -1,0 +1,126 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import BaseLayout from './BaseLayout.astro';
+import TocSidebar, { type TocItem } from '../components/TocSidebar.astro';
+import { getTranslator } from '../i18n/index';
+
+export interface Props {
+  title: string;
+  kicker?: string;
+  lead?: string;
+  description?: string;
+  locale: Locale;
+  fontBundle: string;
+  toc: readonly TocItem[];
+  prev?: { href: string; label: string };
+  next?: { href: string; label: string };
+  currentNav?: 'atlas' | 'chapter' | 'references';
+}
+
+const {
+  title,
+  kicker,
+  lead,
+  description,
+  locale,
+  fontBundle,
+  toc,
+  prev,
+  next,
+  currentNav,
+} = Astro.props;
+
+const t = getTranslator(locale);
+---
+<BaseLayout
+  title={title}
+  description={description ?? lead}
+  locale={locale}
+  fontBundle={fontBundle}
+  nextHref={next?.href}
+  currentNav={currentNav}
+>
+  <div class="ptp-chapter-grid">
+    <article class="ptp-article ptp-prose">
+      <header class="ptp-chapter-header">
+        {kicker && <p class="ptp-kicker">{kicker}</p>}
+        <h1>{title}</h1>
+        {lead && <p class="ptp-lead">{lead}</p>}
+      </header>
+      <slot />
+      {(prev || next) && (
+        <nav class="ptp-chapter-pager" aria-label="Chapter pagination">
+          {prev ? (
+            <a class="ptp-pager-card" href={prev.href}>
+              <span class="ptp-kicker">{t('nav.prevChapter')}</span>
+              <span class="ptp-pager-title">{prev.label}</span>
+            </a>
+          ) : <div />}
+          {next && (
+            <a class="ptp-pager-card ptp-pager-next" href={next.href}>
+              <span class="ptp-kicker">{t('nav.nextChapter')}</span>
+              <span class="ptp-pager-title">{next.label}</span>
+            </a>
+          )}
+        </nav>
+      )}
+    </article>
+    <TocSidebar locale={locale} items={toc} />
+  </div>
+</BaseLayout>
+
+<style>
+  .ptp-chapter-header {
+    padding-bottom: 2rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .ptp-chapter-header .ptp-kicker {
+    margin: 0 0 0.75rem;
+  }
+
+  .ptp-chapter-pager {
+    margin-top: 4rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border-hairline);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .ptp-pager-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+    text-decoration: none;
+    color: var(--text-primary);
+  }
+
+  .ptp-pager-card:hover {
+    border-color: var(--accent-optical);
+  }
+
+  .ptp-pager-next {
+    text-align: right;
+  }
+
+  .ptp-pager-title {
+    font-family: var(--font-serif-display), 'PTP Noto Serif Fallback', Georgia, serif;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .ptp-chapter-pager {
+      grid-template-columns: 1fr;
+    }
+    .ptp-pager-next {
+      text-align: left;
+    }
+  }
+</style>

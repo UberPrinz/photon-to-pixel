@@ -1,0 +1,49 @@
+# Suite Ch4: Exposure, ISO Standards, Shutter Kinematics & Banding
+- id: CH4_SUNNY16_AND_ISO2720
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §4.3
+  fn: camera/exposureIso#exposureValue_EV
+  inputs: { N: 16.0, t_exp_s: 0.008, S_iso: 100.0, K_meter: 12.5 } # t=1/125 s
+  expected:
+    EV_100: 14.9658 # log2(256 / 0.008)
+    luminance_cd_m2: 4000.0 # 2^EV * K / S
+    graycard_18_vs_12p5_EV: 0.5261
+    K14_vs_K12p5_EV: 0.1635
+  tol_rel: 1e-4
+
+- id: CH4_ISO12232_HEADROOM
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §4.3
+  fn: camera/exposureIso#isoExposure_lx_s
+  inputs: { S_sat: 100.0, SOS: 100.0 }
+  expected:
+    H_sat_lux_s: 0.780 # 78 / S_sat
+    H_sos_lux_s: 0.100 # 10 / SOS
+    highlight_headroom_EV: 2.9635 # log2(78 / 10)
+  tol_rel: 1e-4
+
+- id: CH4_FOCAL_PLANE_SLIT
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §4.3
+  fn: camera/shutterKinematics#focalPlaneShutter
+  inputs: { H_s_mm: 24.0, T_transit_ms: 3.5, t_exp_ms: 0.25 } # 1/4000 s
+  expected:
+    curtain_v_m_s: 6.8571
+    slit_width_mm: 1.7143
+    slit_fraction: 0.07143
+  tol_rel: 1e-4
+
+- id: CH4_ROLLING_SHUTTER_SKEW_AND_BANDING
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §4.3
+  fn: camera/shutterKinematics#rollingShutterSkew
+  inputs:
+    H_s_mm: 24.0
+    v_img_mm_s: 120.0
+    f_ac_Hz: 50.0 # flicker = 100 Hz
+    T_read_nonstacked_s: 0.067
+    T_read_stacked_s: 0.0037
+  expected:
+    skew_nonstacked_mm: 8.040
+    angle_nonstacked_deg: 18.521
+    bands_nonstacked_100Hz: 6.70
+    skew_stacked_mm: 0.444
+    angle_stacked_deg: 1.060
+    bands_stacked_100Hz: 0.37
+  tol_rel: 1e-3

@@ -1,0 +1,57 @@
+{
+  "cover": {
+    "file": "noto-serif-sc-cover.woff2",
+    "uniqueChars": 165,
+    "bytes": 84040
+  },
+  "references": {
+    "file": "noto-serif-sc-references.woff2",
+    "uniqueChars": 158,
+    "bytes": 85280
+  },
+  "ch01-light-vision": {
+    "file": "noto-serif-sc-ch01-light-vision.woff2",
+    "uniqueChars": 150,
+    "bytes": 83992
+  },
+  "ch02-lens-optics": {
+    "file": "noto-serif-sc-ch02-lens-optics.woff2",
+    "uniqueChars": 164,
+    "bytes": 89816
+  },
+  "ch03-aperture-af-is": {
+    "file": "noto-serif-sc-ch03-aperture-af-is.woff2",
+    "uniqueChars": 156,
+    "bytes": 85148
+  },
+  "ch04-exposure-shutter": {
+    "file": "noto-serif-sc-ch04-exposure-shutter.woff2",
+    "uniqueChars": 154,
+    "bytes": 80228
+  },
+  "ch05-cmos-sensor": {
+    "file": "noto-serif-sc-ch05-cmos-sensor.woff2",
+    "uniqueChars": 143,
+    "bytes": 79984
+  },
+  "ch06-raw-isp-frontend": {
+    "file": "noto-serif-sc-ch06-raw-isp-frontend.woff2",
+    "uniqueChars": 165,
+    "bytes": 89356
+  },
+  "ch07-color-reconstruction": {
+    "file": "noto-serif-sc-ch07-color-reconstruction.woff2",
+    "uniqueChars": 159,
+    "bytes": 85764
+  },
+  "ch08-computational-hdr": {
+    "file": "noto-serif-sc-ch08-computational-hdr.woff2",
+    "uniqueChars": 174,
+    "bytes": 91352
+  },
+  "ch09-codec-display": {
+    "file": "noto-serif-sc-ch09-codec-display.woff2",
+    "uniqueChars": 158,
+    "bytes": 84648
+  }
+}

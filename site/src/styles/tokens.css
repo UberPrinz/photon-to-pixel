@@ -1,0 +1,176 @@
+/* ==========================================================================
+   Photon to Pixel · Design Tokens (Single Source of Truth)
+   Dual Theme: Optical Darkroom (dark · default) / Swiss Warm Paper (light)
+   Includes mandatory WCAG 2.2 AA overrides for vendor/anatomy-kit (--anatomy-*)
+   ========================================================================== */
+
+:root,
+html[data-theme='dark'],
+html[data-theme='dark'] .iso {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --surface-0: #0d0f13;
+  --surface-1: #141820;
+  --surface-2: #1b212d;
+  --surface-elevated: #1e2533;
+  --surface-cavity: #0a0c10;
+  --surface-glass: rgba(13, 15, 19, 0.84);
+
+  /* Text (WCAG AA >= 4.5:1 against surface-0 and surface-1) */
+  --text-primary: #edf0f5;
+  --text-secondary: #a4afc2;
+  --text-tertiary: #8b97ad;
+  --text-on-cavity: #edf0f5;
+  --text-muted-on-cavity: #a4afc2;
+  --text-on-accent: #0d0f13;
+
+  /* Precision borders & hairlines */
+  --border-hairline: #2a3140;
+  --border-subtle: #202634;
+  --border-control: #5e6a82;
+  --border-strong: #8794ad;
+
+  /* Accents (WCAG AA >= 4.5:1 text & >= 3:1 UI) */
+  --accent-optical: #f5a623;
+  --accent-optical-hover: #fbbf49;
+  --accent-optical-soft: rgba(245, 166, 35, 0.14);
+  --accent-signal: #38bdf8;
+  --accent-signal-soft: rgba(56, 189, 248, 0.14);
+  --accent-emerald: #34d399;
+  --accent-crimson: #fb7185;
+  --focus-ring: #f5a623;
+
+  /* Elevation */
+  --shadow-card:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.045),
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 12px 32px -16px rgba(0, 0, 0, 0.65);
+  --shadow-popover:
+    0 0 0 1px var(--border-hairline),
+    0 16px 40px -12px rgba(0, 0, 0, 0.72);
+
+  /* Anatomy Kit WCAG AA overrides (overrides native low-contrast --anatomy-muted 3.64:1) */
+  --anatomy-page: var(--surface-0);
+  --anatomy-card: var(--surface-1);
+  --anatomy-paper: var(--surface-1);
+  --anatomy-strong: var(--text-primary);
+  --anatomy-text: #c9d2e2;
+  --anatomy-muted: var(--text-secondary);
+  --anatomy-face: #1c222e;
+  --anatomy-top: #232a38;
+  --anatomy-shade-0: #0f131a;
+  --anatomy-shade-1: #131822;
+  --anatomy-shade-2: #181e2a;
+  --anatomy-shade-3: #1e2534;
+  --anatomy-lit-top: #2f384a;
+  --anatomy-lit-shade: #232b3a;
+  --anatomy-hi: #dce3ef;
+  --anatomy-mid: #7d899f;
+  --anatomy-lo: #434d60;
+  --anatomy-faint: #2b3240;
+  --anatomy-lit: #ffffff;
+  --anatomy-halo: #05070a;
+  --anatomy-halo-opacity: 0.85;
+  --anatomy-dot: #e6ecf5;
+  --anatomy-red: #ff7b7b;
+  --anatomy-green: #5ce1a6;
+  --anatomy-blue: #60b8ff;
+  --anatomy-weight: 0.65px;
+  --anatomy-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --anatomy-mono: var(--font-mono);
+
+  /* Typography & Layout Rhythm */
+  --font-serif-display: 'PTP Noto Serif SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', Georgia, 'Times New Roman', serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', 'Inter', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --measure: 68ch;
+  --container-max: 1220px;
+  --topbar-h: 56px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --ease-instrument: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme='light'],
+html[data-theme='light'] .iso,
+.iso[data-theme='light'] {
+  color-scheme: light;
+
+  /* Swiss Warm Paper surfaces */
+  --surface-0: #f5f1e8;
+  --surface-1: #fcfaf4;
+  --surface-2: #eee8dc;
+  --surface-elevated: #ffffff;
+  --surface-cavity: #23262c;
+  --surface-glass: rgba(245, 241, 232, 0.88);
+
+  /* Archival Charcoal Ink (WCAG AA >= 4.5:1) */
+  --text-primary: #191816;
+  --text-secondary: #524d45;
+  --text-tertiary: #635d53;
+  --text-on-cavity: #edf0f5;
+  --text-muted-on-cavity: #b4bece;
+  --text-on-accent: #fcfaf4;
+
+  /* Drafting hairlines & instrument rules */
+  --border-hairline: #cec5b5;
+  --border-subtle: #ded7ca;
+  --border-control: #7c7467;
+  --border-strong: #524d45;
+
+  /* Engraved Copper & Cerulean Accents (WCAG AA >= 4.5:1) */
+  --accent-optical: #a85200;
+  --accent-optical-hover: #8a4200;
+  --accent-optical-soft: rgba(168, 82, 0, 0.09);
+  --accent-signal: #0369a1;
+  --accent-signal-soft: rgba(3, 105, 161, 0.09);
+  --accent-emerald: #047857;
+  --accent-crimson: #be123c;
+  --focus-ring: #a85200;
+
+  --shadow-card:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(45, 38, 28, 0.06),
+    0 12px 28px -18px rgba(45, 38, 28, 0.14);
+  --shadow-popover:
+    0 0 0 1px var(--border-hairline),
+    0 16px 36px -14px rgba(45, 38, 28, 0.18);
+
+  /* Anatomy Kit Light WCAG AA overrides (overrides native --anatomy-muted 3.24:1) */
+  --anatomy-page: var(--surface-0);
+  --anatomy-card: var(--surface-1);
+  --anatomy-paper: var(--surface-1);
+  --anatomy-strong: var(--text-primary);
+  --anatomy-text: #35322c;
+  --anatomy-muted: var(--text-secondary);
+  --anatomy-face: #ffffff;
+  --anatomy-top: #ffffff;
+  --anatomy-shade-0: #dad3c5;
+  --anatomy-shade-1: #e4ded2;
+  --anatomy-shade-2: #ede8de;
+  --anatomy-shade-3: #f5f1e8;
+  --anatomy-lit-top: #ffffff;
+  --anatomy-lit-shade: #ebe5d9;
+  --anatomy-hi: #23211d;
+  --anatomy-mid: #6e675c;
+  --anatomy-lo: #aba395;
+  --anatomy-faint: #cfc8ba;
+  --anatomy-lit: #11100e;
+  --anatomy-halo: #7d7567;
+  --anatomy-halo-opacity: 0.24;
+  --anatomy-dot: #3a362f;
+  --anatomy-red: #c81e3a;
+  --anatomy-green: #147a52;
+  --anatomy-blue: #1d4ed8;
+}
+
+/* Suppress CSS transitions during atomic same-frame theme swap */
+html[data-theme-switching],
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
+}

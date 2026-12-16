@@ -1,0 +1,15 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import { getGlossaryTerm } from '../content/loaders';
+
+export interface Props {
+  id: string;
+  locale?: Locale;
+}
+
+const { id, locale = 'zh' } = Astro.props;
+const entry = getGlossaryTerm(id);
+const label = locale === 'en' ? entry.en : entry.zh;
+const def = locale === 'en' ? entry.def_en : entry.def_zh;
+---
+<abbr class="ptp-term" title={def} data-term-id={id}><slot>{label}</slot></abbr>

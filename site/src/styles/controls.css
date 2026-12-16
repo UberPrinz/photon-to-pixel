@@ -1,0 +1,266 @@
+/* ==========================================================================
+   Photon to Pixel · Precision Instrument Controls
+   Native <input type="range">, <button>, <details> styled like Leica/Linear gear
+   ========================================================================== */
+
+:where(button, a, input, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Vernier Slider */
+.ptp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+.ptp-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent-optical) 0%,
+    var(--accent-optical) var(--pct, 50%),
+    var(--border-control) var(--pct, 50%),
+    var(--border-control) 100%
+  );
+}
+
+.ptp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--surface-1);
+  border: 2px solid var(--accent-optical);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms var(--ease-instrument), background-color 140ms ease;
+}
+
+.ptp-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  background: var(--accent-optical);
+}
+
+.ptp-slider:active::-webkit-slider-thumb {
+  transform: scale(1.06);
+  background: var(--accent-optical);
+}
+
+.ptp-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border-control);
+}
+
+.ptp-slider::-moz-range-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--accent-optical);
+}
+
+.ptp-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--surface-1);
+  border: 2px solid var(--accent-optical);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Precision Instrument Buttons */
+.ptp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.ptp-btn:hover {
+  border-color: var(--accent-optical);
+  background: var(--accent-optical-soft);
+}
+
+.ptp-btn[aria-pressed='true'],
+.ptp-btn[data-active='true'] {
+  border-color: var(--accent-optical);
+  background: var(--accent-optical);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.ptp-btn-ghost {
+  background: transparent;
+  border-color: var(--border-hairline);
+  color: var(--text-secondary);
+}
+
+.ptp-btn-ghost:hover {
+  color: var(--text-primary);
+  border-color: var(--border-control);
+  background: var(--surface-2);
+}
+
+/* Segmented Enum Control */
+.ptp-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+}
+
+.ptp-segmented .ptp-btn {
+  flex: 1 1 auto;
+  border-color: transparent;
+  background: transparent;
+  min-height: 28px;
+  padding: 0.22rem 0.58rem;
+}
+
+.ptp-segmented .ptp-btn[aria-pressed='true'] {
+  background: var(--accent-optical);
+  color: var(--text-on-accent);
+}
+
+/* Toggle Switch */
+.ptp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
+.ptp-toggle input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-control);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.ptp-toggle input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform 150ms var(--ease-instrument), background-color 150ms ease;
+}
+
+.ptp-toggle input:checked {
+  background: var(--accent-optical-soft);
+  border-color: var(--accent-optical);
+}
+
+.ptp-toggle input:checked::after {
+  transform: translateX(14px);
+  background: var(--accent-optical);
+}
+
+/* Deep Technical Drawer (<details>) */
+.ptp-deep {
+  margin: 1.75rem 0;
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent-signal);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.ptp-deep > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.15rem;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 500;
+  font-size: 0.92rem;
+  color: var(--text-primary);
+}
+
+.ptp-deep > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ptp-deep-badge {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  color: var(--accent-signal);
+  background: var(--accent-signal-soft);
+}
+
+.ptp-deep-chevron {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  transition: transform 160ms var(--ease-instrument);
+}
+
+.ptp-deep[open] .ptp-deep-chevron {
+  transform: rotate(90deg);
+}
+
+.ptp-deep-body {
+  padding: 0.25rem 1.15rem 1.15rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.94rem;
+  line-height: 1.72;
+}
+
+.ptp-deep:not([open]) > .ptp-deep-body {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptp-slider::-webkit-slider-thumb,
+  .ptp-btn,
+  .ptp-toggle input,
+  .ptp-toggle input::after,
+  .ptp-deep-chevron {
+    transition: none;
+  }
+}

@@ -1,0 +1,90 @@
+# Suite Ch5: CRA Shift, Silicon Absorption, DCG Circuit & EMVA 1288 Full Model
+- id: CH5_CRA_MICROLENS_SHIFT
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §5.5
+  fn: camera/cmosPixel#microlensShift
+  inputs: { h_mm: 21.6333, d_xp_mm: 45.0, H_phys_um: 2.0, n_eff: 1.5 }
+  expected:
+    CRA_deg: 25.675
+    theta_in_deg: 16.789
+    shift_exact_nm: 603.42
+    shift_paraxial_nm: 640.99
+  tol_rel: 1e-3
+
+- id: CH5_SILICON_ABSORPTION_3UM
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §5.5
+  fn: camera/cmosPixel#siliconAbsorbedFraction
+  inputs:
+    thickness_um: 3.0
+    alpha_450_cm: 25500.0
+    alpha_550_cm: 6390.0
+    alpha_650_cm: 2790.0
+  expected:
+    L_450_um: 0.392
+    L_550_um: 1.565
+    L_650_um: 3.584
+    abs_frac_450: 0.9995
+    abs_frac_550: 0.8530
+    abs_frac_650: 0.5670
+  tol_rel: 1e-3
+
+- id: CH5_DCG_CIRCUIT_NOISE_STEP
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §5.5
+  fn: camera/emva1288#conversionMode
+  inputs:
+    C_fd_LCG_fF: 8.0
+    C_fd_HCG_fF: 2.0
+    v_noise_chain_uV: 70.0
+    v_noise_sf_uV: 35.0
+  expected:
+    CG_LCG_uV_per_e: 20.0272
+    CG_HCG_uV_per_e: 80.1088
+    v_noise_total_uV: 78.262 # hypot(70, 35)
+    read_noise_LCG_e: 3.908
+    read_noise_HCG_e: 0.977 # 4x drop at DCG switch!
+  tol_rel: 1e-3
+
+- id: CH5_EMVA1288_FULL_MODEL_LCG_VS_HCG
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §5.5
+  fn: camera/emva1288#emva1288
+  inputs:
+    eta: 0.65
+    sigma_q2: 0.0833333333 # 1/12 DN^2
+    modes:
+      LCG: { mu_e_sat: 50000.0, sigma_d: 2.5, K: 0.30 }
+      HCG: { mu_e_sat: 12500.0, sigma_d: 1.2, K: 1.20 }
+  expected:
+    LCG:
+      mu_p_sat: 76923.08
+      sigma_y_dark2: 0.64583
+      mu_e_min: 3.2251
+      mu_p_min: 4.9616
+      DR_ratio: 15503.61
+      DR_dB: 83.81
+      DR_stops: 13.92
+      SNR_max: 223.61
+      SNR_at_10ph: 1.758 # 4.90 dB (read-noise limited)
+      SNR_at_100ph: 7.651
+      SNR_at_1000ph: 25.356
+      SNR_at_10000ph: 80.578 # 38.12 dB (shot-noise limited)
+    HCG:
+      mu_p_sat: 19230.77
+      sigma_y_dark2: 2.15693
+      mu_e_min: 1.8221
+      mu_p_min: 2.8032
+      DR_ratio: 6860.33
+      DR_dB: 76.73
+      DR_stops: 12.74
+      SNR_max: 111.80
+      SNR_at_10ph: 2.298 # 7.23 dB (+2.33 dB cleaner shadows than LCG!)
+      SNR_at_100ph: 7.971
+      SNR_at_1000ph: 25.466
+      SNR_at_10000ph: 80.613 # converges to identical shot-noise limit
+  tol_rel: 1e-3
+
+- id: CH5_DARK_CURRENT_DOUBLING
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §5.5
+  fn: camera/emva1288#darkCurrent_e_s
+  inputs: { I_dark_20C_e_s: 0.01, T0_C: 20.0, T_C: 48.0, T_double_C: 7.0 }
+  expected:
+    I_dark_48C_e_s: 0.16 # 0.01 * 2^((48-20)/7) = 16x
+  tol_rel: 1e-6

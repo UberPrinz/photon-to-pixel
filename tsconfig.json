@@ -1,0 +1,29 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@ptp/lab-contract": [
+        "./packages/lab-contract/src/index.ts"
+      ],
+      "@ptp/lab-contract/*": [
+        "./packages/lab-contract/src/*.ts"
+      ],
+      "@ptp/physics": [
+        "./packages/physics/src/index.ts"
+      ],
+      "@ptp/shader-kernels": [
+        "./packages/shader-kernels/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/**/*.ts"
+  ]
+}

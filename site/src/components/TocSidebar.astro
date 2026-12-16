@@ -1,0 +1,92 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import { getTranslator } from '../i18n/index';
+
+export interface TocItem {
+  readonly id: string;
+  readonly label: string;
+  readonly code?: string;
+}
+
+export interface Props {
+  locale: Locale;
+  items: readonly TocItem[];
+}
+
+const { locale, items } = Astro.props;
+const t = getTranslator(locale);
+---
+<aside class="ptp-toc" aria-label={t('nav.toc')}>
+  <div class="ptp-toc-sticky">
+    <p class="ptp-kicker">{t('nav.toc')}</p>
+    <ol class="ptp-toc-list">
+      {items.map((item) => (
+        <li>
+          <a class="ptp-toc-link" href={`#${item.id}`} data-toc-link={item.id}>
+            {item.code && <span class="ptp-toc-code">{item.code}</span>}
+            <span>{item.label}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+  </div>
+</aside>
+
+<style>
+  .ptp-toc-sticky {
+    position: sticky;
+    top: calc(var(--topbar-h) + 1.75rem);
+    padding-left: 1rem;
+    border-left: 1px solid var(--border-hairline);
+  }
+
+  .ptp-toc-sticky .ptp-kicker {
+    margin: 0 0 0.75rem;
+  }
+
+  .ptp-toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .ptp-toc-link {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 0.15rem 0;
+  }
+
+  .ptp-toc-link:hover,
+  .ptp-toc-link[aria-current='true'] {
+    color: var(--accent-optical);
+  }
+
+  .ptp-toc-code {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-tertiary);
+    flex: none;
+  }
+
+  @media (max-width: 980px) {
+    .ptp-toc {
+      order: -1;
+    }
+    .ptp-toc-sticky {
+      position: static;
+      border-left: none;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      background: var(--surface-1);
+      padding: 0.9rem 1rem;
+    }
+  }
+</style>

@@ -1,0 +1,211 @@
+# Photon to Pixel · M3 Bilingual Glossary (Ch.4–Ch.6)
+
+- id: exposure-value
+  zh: 曝光值
+  en: Exposure Value (EV)
+  def_zh: 以 f/1.0、1 s 为零点的对数曝光标尺 EV = log₂(N²/t)，每增加 1 EV 代表单位面积曝光量减半。
+  def_en: Logarithmic exposure scale EV = log₂(N²/t) anchored at f/1.0 and 1 s; each +1 EV halves sensor exposure per unit area.
+
+- id: iso-calibration-k
+  zh: 反射式测光校准常数
+  en: Reflected-Light Meter Calibration Constant (K)
+  def_zh: ISO 2720 中连接场景亮度与曝光参数的基准常数（Canon/Nikon/Sekonic 取 12.5），对应约 12.5% 场景平均反射率。
+  def_en: ISO 2720 calibration constant linking scene luminance to camera exposure (12.5 for Canon/Nikon/Sekonic, ~12.5% reflectance).
+
+- id: iso-12232
+  zh: ISO 12232 感光度体系
+  en: ISO 12232 Speed Standards (S_sat / SOS / REI)
+  def_zh: 分别从传感器饱和上限（78/H_sat）、标准中灰输出（10/H_sos）与厂商推荐曝光指数（REI）定义数码 ISO 的国际标准。
+  def_en: International standard defining digital ISO via saturation speed (78/H_sat), standard output sensitivity (10/H_sos), and REI.
+
+- id: format-equivalence
+  zh: 画幅等效性
+  en: Format Equivalence
+  def_zh: 不同画幅以 f_eq = C·f、N_eq = C·N、ISO_eq = C²·ISO 获得相同视角、景深与整幅总光子通量的物理换算规律。
+  def_en: Scaling law f_eq = C·f, N_eq = C·N, ISO_eq = C²·ISO yielding identical field of view, DoF, and total collected photons across formats.
+
+- id: focal-plane-shutter
+  zh: 焦平面双帘幕快门
+  en: Focal-Plane Dual-Curtain Shutter
+  def_zh: 紧贴传感器前方、由前帘与后帘沿短边高速纵走扫过控制曝光的机械快门；超同步速度时化作窄缝扫描。
+  def_en: Mechanical shutter just ahead of the sensor whose front and rear curtains travel across frame height, forming a moving slit at high speed.
+
+- id: x-sync
+  zh: 闪光同步速度
+  en: Flash X-Sync Speed
+  def_zh: 前帘完全打开且后帘尚未启动、传感器存在全开窗瞬间能同步单次闪光的最高快门速度（全画幅典型 1/250 s）。
+  def_en: Fastest shutter speed at which the front curtain fully clears the sensor before the rear curtain starts, allowing a single flash pulse.
+
+- id: hss-sync
+  zh: 高速频闪同步
+  en: High-Speed Sync (HSS / FP Sync)
+  def_zh: 超越 X-Sync 时令闪光灯以 20–50 kHz 高频脉动持续发光，伴随狭缝扫完全画幅但以有效功率折损为代价的技术。
+  def_en: High-frequency 20–50 kHz flash pulsing throughout curtain transit to illuminate a travelling slit above X-Sync at reduced power.
+
+- id: efcs
+  zh: 电子前帘快门
+  en: Electronic First Curtain Shutter (EFCS)
+  def_zh: 以硅片表面逐行电子复位替代机械前帘、保留物理后帘遮光以消除机震，但大光圈高速下因 z_shutter 错位会裁切焦外散景。
+  def_en: Hybrid shutter pairing electronic row reset at z=0 with a mechanical rear curtain offset by z_shutter, eliminating shock but clipping fast-lens bokeh.
+
+- id: leaf-shutter
+  zh: 镜间快门
+  en: Leaf Shutter
+  def_zh: 位于镜头光阑附近由中心向四周开合的多叶片快门，支持极高速全域闪光同步，但极高速全开时有效通光效率与光圈略降。
+  def_en: Iris-plane multi-blade shutter opening radially from center, enabling ultra-fast full-frame flash sync at slightly reduced wide-open efficiency.
+
+- id: rolling-shutter
+  zh: 电子卷帘快门
+  en: Electronic Rolling Shutter (ERS)
+  def_zh: 无机械帘幕、按固定行周期逐行复位并逐行读出的快门；读出耗时 T_read 过长时会导致高速运动斜倾（果冻）与频闪横条。
+  def_en: Mechanical-free row-by-row reset and readout; long readout time T_read causes motion skew (jello) and AC/PWM flicker banding.
+
+- id: global-shutter
+  zh: 电子全局快门
+  en: Electronic Global Shutter (GS)
+  def_zh: 在每颗像元内增设全遮光模拟存储节点，使全阵列同时曝光并同步锁存电荷，彻底消除果冻与频闪条纹但略降满阱容量。
+  def_en: Sensor architecture with an in-pixel light-shielded memory node latching all pixels simultaneously for zero skew and arbitrary flash sync.
+
+- id: ir-cut-filter
+  zh: 红外截止滤镜
+  en: IR-Cut Filter (ICF)
+  def_zh: 截断 700–1100 nm 近红外波段的吸收/反射复合玻璃滤镜，防止硅对近红外的本征敏感导致色彩偏紫红。
+  def_en: Absorption/interference glass filter blocking 700–1100 nm near-infrared light to which intrinsic silicon (1.12 eV bandgap) responds.
+
+- id: olpf
+  zh: 光学低通滤镜
+  en: Optical Low-Pass Filter (OLPF)
+  def_zh: 利用双折射石英将单点光斑分裂为约 1 px 间距四点阵列的抗混叠滤镜，在奈奎斯特频率制造陷波以抑制彩色摩尔纹。
+  def_en: Birefringent quartz anti-aliasing filter splitting rays into a four-spot pattern to notch spatial frequencies near sensor Nyquist.
+
+- id: cra
+  zh: 主光线角与微透镜内移
+  en: Chief Ray Angle (CRA) & Microlens Shift
+  def_zh: 镜头出瞳主光线射向画幅边缘的倾斜角；晶圆制造时须将边缘微透镜向像场中心内移数百纳米以避免串扰与边缘暗角。
+  def_en: Incidence angle of exit-pupil chief rays at image edges; peripheral microlenses are shifted inward by hundreds of nanometers to prevent crosstalk.
+
+- id: cfa-bayer
+  zh: 彩色滤光片阵列
+  en: Color Filter Array (CFA / Bayer)
+  def_zh: 铺设在像素阵列表面的空分彩色滤光马赛克（经典 2×2 RGGB 拜耳阵列含 50% 绿像素以匹配人眼亮度分辨力）。
+  def_en: Mosaic of color filters over pixel wells—classically 2×2 RGGB Bayer with 50% green pixels prioritizing human luminance acuity.
+
+- id: bsi-cmos
+  zh: 背照式图像传感器
+  en: Back-Side Illuminated CMOS (BSI-CMOS)
+  def_zh: 将硅晶圆翻转减薄至约 3–5 µm 并把金属布线移至感光面背面，消除前照式金属遮挡，大幅提升量子效率与大角度进光。
+  def_en: Thinned ~3–5 µm inverted silicon sensor placing metal wiring behind photodiodes to maximize quantum efficiency and CRA tolerance.
+
+- id: stacked-cmos
+  zh: 堆栈式 CMOS 与 Cu-Cu 混合键合
+  en: Stacked CMOS & Cu-Cu Hybrid Bonding
+  def_zh: 通过晶圆级铜-铜直接混合键合将顶层像素阵列与底层高速逻辑/列级 ADC 晶圆三维互连，将全幅读出压缩至数毫秒。
+  def_en: 3D wafer-level Cu-Cu hybrid bonding stacking pixel photodiodes directly atop high-speed logic/ADC dies for millisecond readout.
+
+- id: dti
+  zh: 深沟槽隔离
+  en: Deep Trench Isolation (DTI)
+  def_zh: 在相邻像素硅壁之间刻蚀填充低折射率绝缘体的深隔离墙，同时阻断斜射光子光学串扰与深层电子电学扩散。
+  def_en: Deep oxide-filled isolation walls etched between silicon pixels to block both optical crosstalk and deep photoelectron diffusion.
+
+- id: pinned-photodiode
+  zh: 钳位光电二极管
+  en: Pinned Photodiode (PPD)
+  def_zh: 表面重掺杂 p+ 钝化层将硅界面电势钳位的 p+-n-p 结构，使暗电流降低 2–3 个数量级并实现无滞留完全电荷转移。
+  def_en: Surface-passivated p+-n-p photodiode pinning interface potential to slash dark current and enable lag-free complete charge transfer.
+
+- id: four-t-aps
+  zh: 4T 有源像素架构
+  en: 4-Transistor Active Pixel Sensor (4T-APS)
+  def_zh: 由钳位光电二极管（PPD）、传输管（TG）、浮置扩散节点（FD）、复位管（RST）、源极跟随器（SF）与行选管（SEL）构成的现代低噪像元。
+  def_en: Modern low-noise CMOS pixel combining a pinned photodiode, transfer gate (TG), floating diffusion (FD), RST, SF, and SEL transistors.
+
+- id: cds
+  zh: 相关双采样
+  en: Correlated Double Sampling (CDS)
+  def_zh: 在电荷转移前先采样含随机 kTC 噪声的复位基准电平，转移后再采信号电平并求差，从而精确抵消 kTC 复位噪声与像素直流偏置。
+  def_en: Differential readout subtracting signal voltage from the just-sampled reset baseline to cancel correlated kTC reset noise and DC offset.
+
+- id: dcg
+  zh: 双原生 ISO（双转换增益）
+  en: Dual Conversion Gain (DCG / Dual Native ISO)
+  def_zh: 通过像素内开关切换 FD 节点并联电容，在低 ISO 用大电容保高满阱（LCG）、高 ISO 断开电容换高转换增益与超低读噪（HCG）。
+  def_en: In-pixel switch toggling FD capacitance between high full-well LCG mode and high-gain, ultra-low-read-noise HCG mode at a second native ISO.
+
+- id: full-well-capacity
+  zh: 满阱容量
+  en: Full Well Capacity (FWC)
+  def_zh: 单个像素光电二极管在饱和溢流前能够线性存储的最大光生电子总数（单层 BSI 典型面密度约 2500–4000 e⁻/µm²）。
+  def_en: Maximum number of photoelectrons a pixel photodiode linearly stores before saturation (~2500–4000 e⁻/µm² in standard BSI silicon).
+
+- id: quantum-efficiency
+  zh: 量子效率
+  en: Quantum Efficiency (QE)
+  def_zh: 入射到像元上的光子最终成功转化为可收集光生电子的比例 η(λ)，受滤色片透射率与硅层波长吸收深度共同制约。
+  def_en: Fraction η(λ) of incident photons converted into collected photoelectrons, governed by CFA transmittance and silicon absorption depth.
+
+- id: ptc
+  zh: 光子转移曲线
+  en: Photon Transfer Curve (PTC)
+  def_zh: EMVA 1288 标准中以净信号均值为横轴、时间方差为纵轴绘制的标定曲线，线性区斜率直接给出系统转换增益 K（DN/e⁻）。
+  def_en: EMVA 1288 plot of temporal variance versus mean net signal whose linear slope directly yields system conversion gain K (DN/e⁻).
+
+- id: dsnu-prnu
+  zh: 暗信号 / 光响应非均匀性
+  en: DSNU & PRNU (Fixed Pattern Noise)
+  def_zh: 表征无光暗电平像素间差异（DSNU）与均匀亮场灵敏度相对偏差（PRNU，典型 0.3%–1.5%）的固定空间模式噪声指标。
+  def_en: Spatial fixed-pattern metrics quantifying dark-offset variation (DSNU) and bright-field sensitivity variation (PRNU, ~0.3%–1.5%).
+
+- id: isp-pipeline
+  zh: 图像信号处理器流水线
+  en: Image Signal Processor (ISP) Pipeline
+  def_zh: 按“线性单通道 RAW 域 → 场景线性三通道 RGB 域 → 显示非线性/YCbCr 域”顺序将马赛克计数转化为照片的硬件管线。
+  def_en: Hardware processing chain transforming raw Bayer counts through linear RAW front-end, scene-linear RGB, and display-referred domains.
+
+- id: scene-linear
+  zh: 场景线性域
+  en: Scene-Linear Domain
+  def_zh: 像素数字码值与入射物理光通量严格成正比的线性数值空间，是黑电平扣除、暗角补偿与白平衡等线性算子成立的前提。
+  def_en: Radiometrically linear domain where pixel values remain proportional to incident photon flux, required for BLC, LSC, and WB.
+
+- id: blc
+  zh: 黑电平校正
+  en: Black Level Correction (BLC)
+  def_zh: 扣除传感器为防零光负噪声截断而人为抬升的直流偏置（Pedestal，如 512/2048 DN）并保留负噪残差归一化至线性零点。
+  def_en: Subtracting the positive zero-light pedestal (e.g., 512/2048 DN) and normalizing while retaining negative noise tails to prevent bias.
+
+- id: optical-black
+  zh: 光学黑区
+  en: Optical Black (OB) Pixels
+  def_zh: 传感器四周覆盖不透光金属遮蔽层的参考像素，与成像区同温同曝光，供 ISP 每帧按四通道实时跟踪暗电流与黑电平漂移。
+  def_en: Metal-shielded perimeter pixels sharing chip temperature and exposure time so the ISP tracks per-channel black levels every frame.
+
+- id: dpc
+  zh: 坏点检测与修复
+  en: Defective Pixel Correction (DPC)
+  def_zh: 在未去马赛克 RAW 域结合静态坏点表与 3×3 同色邻域极值-方向梯度插值，精准剔除热/死像素同时保护 1 px 细线。
+  def_en: Combining factory static maps with same-color 3×3 directional-gradient interpolation in RAW to remove hot/dead pixels without blurring 1 px lines.
+
+- id: lsc-mesh
+  zh: 网格镜头阴影校正
+  en: 2D Mesh Lens Shading Correction (LSC)
+  def_zh: 用按 R/Gr/Gb/B 四通道存储的 17×13 二维增益网格做双线性插值，同时矫正亮度暗角与边缘色偏，但会同步放大四角噪声。
+  def_en: Bilinearly interpolated 4-channel 17×13 gain mesh correcting both luma vignetting and color shading at the cost of corner noise amplification.
+
+- id: gic-maze
+  zh: 绿通道不平衡与迷宫伪影
+  en: Green Imbalance Correction (GIC) & Maze Artifact
+  def_zh: 消除因串扰与像素布局不对称导致的 Gr/Gb 灵敏度差异，防止方向去马赛克在平坦灰区误判纹理而生出棋盘迷宫纹。
+  def_en: Equalizing sensitivity mismatch between Gr and Gb Bayer pixels so directional demosaicing does not hallucinate crosshatch maze artifacts.
+
+- id: poisson-gaussian
+  zh: 泊松-高斯混合噪声
+  en: Poisson-Gaussian Noise Model
+  def_zh: 真实线性 RAW 像素噪声模型 Var(z) = αy + σ²，亮部受随信号增长的光子散粒噪声主导，暗部受恒定高斯读出噪声主导。
+  def_en: Heteroscedastic RAW noise law Var(z) = αy + σ² combining signal-dependent photon shot noise with constant Gaussian read noise.
+
+- id: anscombe-gat
+  zh: 广义安斯科姆变换
+  en: Generalized Anscombe Transform (GAT)
+  def_zh: 将泊松-高斯异方差噪声的方差在全亮度阶稳定拉平为常数 1 的方差稳定变换，使统一固定阈值降噪器在明暗部同时最优。
+  def_en: Variance-stabilizing transform flattening heteroscedastic Poisson-Gaussian noise variance to unity across all brightness levels.

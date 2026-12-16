@@ -1,0 +1,141 @@
+---
+slug: ch02-lens-optics
+chapter: 2
+kicker: 'CHAPTER 02 · COMPOUND LENS OPTICS & ABERRATIONS'
+title: 'Chapter 2: Compound Lens Optics & Aberrations'
+lead: 'A plain pinhole can already form an image—so why spend centuries grinding a dozen exotic glass elements? Starting from a 0.315 mm pinhole, we trace an authentic 6-element Double-Gauss lens, dissect Seidel aberrations, decode thin-film coatings, and locate the diffraction limit.'
+toc:
+  - { id: 's-2-1', code: '2.1', label: 'Pinhole to Lens: A 6,000× Brightness Leap' }
+  - { id: 's-2-2', code: '2.2', label: '6-Element Double-Gauss Raytrace & Cat-Eye' }
+  - { id: 's-2-3', code: '2.3', label: 'Seidel Aberrations, Aspheres & Fluorite APO' }
+  - { id: 's-2-4', code: '2.4', label: 'Nanometer AR Coatings & Backlit Ghosts' }
+  - { id: 's-2-5', code: '2.5', label: 'Airy Disks, Diffraction & Reading MTF' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-2-1">
+## 2.1 Pinhole to Lens: A 6,000× Brightness Leap
+
+Poke a tiny hole in opaque cardboard and it projects an inverted image onto the wall. Yet a pinhole is trapped in an unforgiving tug-of-war: **open it wider and rays smear into a broad geometric disc; shrink it smaller and wave diffraction spreads the beam right back out**.
+
+At a 50 mm focal distance in green light (550 nm), the sharpest compromise pinhole is just **0.315 mm** wide—an astonishingly dim f/159! A glass lens did not invent image formation; it **bends 6,300× more photons collected across a 25 mm wide opening back onto one razor-sharp point**. Drag the pinhole diameter below or flip directly to our <Val ref="shot.fNumber" /> glass lens to see both sharpness and brightness leap together:
+
+<Lab id="ch2.pinhole-lens" locale="en" figure="fig21-bench" surfaceKind="paper" />
+
+<Deep id="deep-2-1-pinhole" title="Deep Dive: Rayleigh Optimal Pinhole, Vector Snell's Law & Principal Planes" locale="en">
+  <p>
+    Lord Rayleigh (1891) balanced geometric spot width against circular Fraunhofer diffraction to derive the optimal pinhole diameter. In thick compound lenses, equivalent refraction occurs between two <Term id="principal-planes" locale="en" />, and exact non-paraxial raytracing solves 3D ray-sphere intersections with vector Snell's law<Cite id="rayleigh-1891" locale="en" /><Cite id="smith-2008" locale="en" />.
+  </p>
+  <Formula
+    id="ch2-pinhole-opt"
+    tex={String.raw`D_{\text{geo}} \approx d, \qquad D_{\text{diff}} = 2.44\,\frac{\lambda f}{d}, \qquad d_{\text{opt}} \approx 1.9\sqrt{\lambda f}`}
+    label="Pinhole geometric blur, diffraction blur, and Rayleigh optimal diameter"
+  />
+  <Formula
+    id="ch2-vector-snell"
+    tex={String.raw`\hat{\mathbf{d}}' = \eta\,\hat{\mathbf{d}} + \left(\eta\cos\theta_i - \sqrt{1 - \eta^2\sin^2\theta_i}\right)\hat{\mathbf{N}}, \qquad \eta = \frac{n_1(\lambda)}{n_2(\lambda)}`}
+    label="Exact 3D non-paraxial vector Snell's law of refraction"
+  />
+</Deep>
+</section>
+
+<section id="s-2-2">
+## 2.2 6-Element Double-Gauss Raytrace & Cat-Eye Vignetting
+
+A single glass element gathers thousands of times more light than a pinhole, yet suffers crippling flaws: marginal rays focus short of central rays, and blue light bends sharper than red. To tame wide apertures, optical designers arranged six elements symmetrically around a central stop—creating the iconic <Term id="double-gauss" locale="en" /> architecture behind our reference <Val ref="shot.focalLength_mm" /> <Val ref="shot.fNumber" /> lens.
+
+The bench below runs no thin-lens shortcuts—it traces exact 3D refractions across all 11 spherical SCHOTT glass interfaces live in your browser. Sweep the field angle to 18° and watch lower marginal rays clip against Surface 1 while upper rays clip against the rear rim: the intersection of those two offset circles carves out classic <Term id="cats-eye-vignetting" locale="en" />:
+
+<Lab id="ch2.raytrace-double-gauss" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-2-2-double-gauss" title="Deep Dive: SCHOTT Sellmeier Dispersion, Crossed Principal Planes & cos⁴θ Falloff" locale="en">
+  <p>
+    Our raytracer uses the classic Tronnier (1954) / Kolb et al. (1995) 50 mm f/2 prescription (alongside Baker 1950's planar-cemented reference), computing wavelength-dependent refractive indices via SCHOTT's 3-term <Term id="sellmeier-equation" locale="en" /><Cite id="tronnier-1954" locale="en" /><Cite id="baker-1950" locale="en" /><Cite id="kolb-1995" locale="en" /><Cite id="schott-2023" locale="en" />. Remarkably, rear principal plane H₂ (17.62 mm) sits ahead of front plane H₁ (23.06 mm)—a crossed configuration—while off-axis <Term id="entrance-exit-pupil" locale="en" /> foreshortening and inverse-square distance enforce natural cos⁴θ falloff.
+  </p>
+  <Formula
+    id="ch2-sellmeier-cos4"
+    tex={String.raw`n^2(\lambda) = 1 + \sum_{k=1}^{3}\frac{B_k\lambda^2}{\lambda^2 - C_k}, \qquad \frac{E(\theta)}{E(0)} = \cos^4\theta`}
+    label="Three-term SCHOTT Sellmeier dispersion equation and natural cos⁴θ vignetting"
+  />
+</Deep>
+</section>
+
+<section id="s-2-3">
+## 2.3 Seidel Aberrations, Aspheres & Fluorite APO
+
+Whenever a lens fails to funnel every ray back to a single point, its monochromatic errors decompose cleanly into five <Term id="seidel-aberrations" locale="en" />: **spherical aberration** wraps highlights in a soft veil; **coma** turns corner stars into winged seagulls; **astigmatism** refuses to focus radial and concentric lines together; **field curvature** bends the sharp plane into a bowl; and **distortion** leaves sharpness intact while bowing straight doorways into barrels or pincushions.
+
+Modern lens makers wield two surgical cures: **aspherical elements**, whose edges flatten by mere microns to pull stray marginal rays home, and fluorite (CaF₂) crystal elements with an Abbe number of 95 that enable <Term id="apochromatic" locale="en" /> three-color convergence. Dial each aberration below to see wavefront fringes and live star PSF transform in lockstep:
+
+<Lab id="ch2.seidel-workshop" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-2-3-seidel" title="Deep Dive: Seidel Wavefront OPD, Asphere Sag, Distortion & Secondary Spectrum" locale="en">
+  <p>
+    Third-order monochromatic wavefront OPD expands into five orthogonal terms, while radial and decentering distortion follow the Brown–Conrady polynomial model<Cite id="smith-2008" locale="en" /><Cite id="brown-1966" locale="en" />. Calcium fluoride (CaF₂) anomalous partial dispersion follows Malitson (1963)<Cite id="malitson-1963" locale="en" />.
+  </p>
+  <Formula
+    id="ch2-seidel-opd"
+    tex={String.raw`W(H,\rho,\phi) = W_{040}\rho^4 + W_{131}H\rho^3\cos\phi + W_{222}H^2\rho^2\cos^2\phi + W_{220}H^2\rho^2 + W_{311}H^3\rho\cos\phi`}
+    label="Primary third-order Seidel wavefront optical path difference"
+  />
+  <Formula
+    id="ch2-asphere-sec"
+    tex={String.raw`z(r) = \frac{c r^2}{1+\sqrt{1-(1+\kappa)c^2 r^2}} + A_4 r^4 + A_6 r^6 + \dots, \qquad \Delta f_{g\text{–}F} \approx -f\,\frac{P_{g,F}^{(1)}-P_{g,F}^{(2)}}{V_1-V_2}`}
+    label="ISO 10110-12 even-asphere sag profile and doublet secondary spectrum"
+  />
+</Deep>
+</section>
+
+<section id="s-2-4">
+## 2.4 Nanometer AR Coatings & Backlit Ghosts
+
+Bare optical glass looks crystal clear, yet every uncoated surface bounces back roughly **4.2%** of incoming light. Inside a modern 14-element zoom with **20 air–glass interfaces**, bare transmission collapses exponentially to just **42.2%**—while the missing 58% ricochets through the barrel as contrast-killing veiling glare and 190 polygonal ghosts!
+
+The cure is thinner than a wave of light: vacuum-depositing a **99.6 nm** quarter-wave layer of magnesium fluoride <Term id="ar-coating" locale="en" /> (under 1/700th the thickness of a human hair). Because the top and bottom reflected waves arrive half a wavelength out of phase, **crest meets trough and cancels out**. Step up to a 3-layer broadband AR stack and 20-surface transmission rebounds past 96%, wiping backlit haze clean:
+
+<Lab id="ch2.coating-ghost" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-2-4-thinfilm" title="Deep Dive: 2×2 Characteristic Matrix Method for Multilayer Thin Films" locale="en">
+  <p>
+    Broadband multilayer stacks (such as the 3-layer QHQ stack) require multiplying each layer's exact 2×2 complex characteristic matrix in optical order before evaluating total reflectance and transmission<Cite id="born-wolf-1999" locale="en" /><Cite id="macleod-2018" locale="en" />.
+  </p>
+  <Formula
+    id="ch2-thinfilm-matrix"
+    tex={String.raw`\mathbf{M} = \prod_{j=1}^{m}\begin{bmatrix}\cos\delta_j & \frac{i}{\eta_j}\sin\delta_j \\ i\eta_j\sin\delta_j & \cos\delta_j\end{bmatrix}, \qquad \delta_j = \frac{2\pi}{\lambda}n_j d_j\cos\theta_j, \qquad T_{\text{total}} = (1 - R)^K`}
+    label="Multilayer thin-film 2×2 characteristic matrix and K-surface transmission"
+  />
+</Deep>
+</section>
+
+<section id="s-2-5">
+## 2.5 Airy Disks, Diffraction & Reading MTF
+
+Every photographer eventually meets a puzzling reversal: if stopping down sharpens a lens, why does **f/22** look noticeably softer than **f/5.6**?
+
+Because two opposing physical walls meet in the middle. Wide open at f/1.4, geometric aberrations dominate, so stopping down two stops cleans up edge glow dramatically. Keep closing down to f/11–f/22, however, and wave diffraction strikes back: even a mathematically perfect circular aperture smears every point star into a bullseye <Term id="airy-disk" locale="en" />. At f/22, that diffraction disc swells to nearly **30 µm** across—blanketing **seven full-frame pixels** at once!
+
+Overlay the micron-scale Airy pattern directly on your sensor pixel grid alongside its <Term id="mtf" locale="en" /> contrast curve to pinpoint the f/5.6 optical sweet spot and decode official lens MTF charts effortlessly:
+
+<Lab id="ch2.airy-mtf" locale="en" surfaceKind="paper" />
+
+<Deep id="deep-2-5-airy-mtf" title="Deep Dive: Bessel Airy Pattern, Rayleigh Criterion & Diffraction-Limited MTF" locale="en">
+  <p>
+    Fraunhofer diffraction through a circular aperture follows the squared first-order Bessel function, defining the <Term id="rayleigh-criterion" locale="en" /> and incoherent optical <Term id="cutoff-frequency" locale="en" />. Manufacturer MTF charts plot 10/30/40 lp/mm sagittal (S) and meridional (M) curves whose separation directly diagnoses astigmatism<Cite id="rayleigh-1879" locale="en" /><Cite id="goodman-2017" locale="en" /><Cite id="nasse-2008" locale="en" />.
+  </p>
+  <Formula
+    id="ch2-airy-mtf"
+    tex={String.raw`I(r)=I_0\left[\frac{2J_1(x)}{x}\right]^2,\quad r_1 = 1.2197\,\lambda N, \qquad \nu_c = \frac{1}{\lambda N}`}
+    label="Circular-aperture Airy pattern, first dark ring radius, and cutoff frequency"
+  />
+  <Formula
+    id="ch2-circular-mtf"
+    tex={String.raw`\text{MTF}_{\text{diff}}(\nu)=\frac{2}{\pi}\left[\arccos\!\left(\frac{\nu}{\nu_c}\right)-\frac{\nu}{\nu_c}\sqrt{1-\left(\frac{\nu}{\nu_c}\right)^2}\right]\quad (0\le \nu\le \nu_c)`}
+    label="Closed-form diffraction-limited circular-aperture MTF"
+  />
+</Deep>
+</section>

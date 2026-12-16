@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getTranslator, withBase } from '../i18n/index';
+
+const t = getTranslator('zh');
+---
+<BaseLayout title={t('notFound.title')} locale="zh" fontBundle="references">
+  <section style="padding:4rem 0;max-width:52ch;">
+    <p class="ptp-kicker">404 · PATH NOT FOUND</p>
+    <h1>{t('notFound.title')}</h1>
+    <p class="ptp-lead">{t('notFound.body')}</p>
+    <p style="margin-top:1.5rem;">
+      <a class="ptp-btn" href={withBase('')} style="text-decoration:none;">{t('notFound.back')}</a>
+    </p>
+  </section>
+</BaseLayout>

@@ -1,0 +1,125 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import { REFERENCE_SHOT } from '@ptp/physics';
+import { getTranslator } from '../i18n/index';
+
+export interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getTranslator(locale);
+
+const items = [
+  { key: 'lens', label: t('cover.refShotLens'), value: `${REFERENCE_SHOT.focalLength_mm} mm Double-Gauss` },
+  { key: 'fNumber', label: t('cover.refShotAperture'), value: `f/${REFERENCE_SHOT.fNumber}` },
+  { key: 'sensor', label: t('cover.refShotSensor'), value: `${REFERENCE_SHOT.sensorWidth_mm} × ${REFERENCE_SHOT.sensorHeight_mm} mm` },
+  { key: 'pitch', label: t('cover.refShotPitch'), value: `${REFERENCE_SHOT.pixelPitch_um} µm` },
+  { key: 'adc', label: t('cover.refShotAdc'), value: `${REFERENCE_SHOT.bitDepth}-bit RAW` },
+  { key: 'wbK', label: t('cover.refShotWb'), value: `${REFERENCE_SHOT.wbK} K (${REFERENCE_SHOT.whitePoint})` },
+  { key: 'iso', label: t('cover.refShotIso'), value: `ISO ${REFERENCE_SHOT.iso}` },
+  { key: 'shutter_s', label: t('cover.refShotShutter'), value: `1/${Math.round(1 / REFERENCE_SHOT.shutter_s)} s` },
+  { key: 'color', label: t('cover.refShotColor'), value: REFERENCE_SHOT.colorSpace },
+] as const;
+---
+<section class="ptp-refshot" aria-labelledby="refshot-heading" data-reference-shot>
+  <div class="ptp-refshot-head">
+    <div>
+      <p class="ptp-kicker">{t('cover.refShotSubtitle')}</p>
+      <h2 id="refshot-heading" class="ptp-refshot-title">{t('cover.refShotTitle')}</h2>
+    </div>
+    <div class="ptp-refshot-meta">
+      <span class="ptp-lab-pill ptp-mono" data-ref-synced hidden>{t('cover.refShotSynced')}</span>
+      <button type="button" class="ptp-btn ptp-btn-ghost ptp-refshot-reset" data-ref-reset hidden data-fit>
+        {t('cover.refShotReset')}
+      </button>
+      <span class="ptp-lab-pill ptp-mono">SSOT · Float64</span>
+    </div>
+  </div>
+  <dl class="ptp-refshot-grid">
+    {items.map((item) => (
+      <div class="ptp-refshot-cell">
+        <dt class="ptp-readout-label" data-fit>{item.label}</dt>
+        <dd class="ptp-readout-val" data-ref-field={item.key} data-fit>{item.value}</dd>
+      </div>
+    ))}
+  </dl>
+</section>
+
+<style>
+  .ptp-refshot {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+
+  .ptp-refshot-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .ptp-refshot-head .ptp-kicker {
+    margin: 0 0 0.2rem;
+  }
+
+  .ptp-refshot-title {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 1.15rem;
+  }
+
+  .ptp-refshot-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .ptp-refshot-reset {
+    font-size: 0.72rem;
+    padding: 0.18rem 0.55rem;
+    min-height: 26px;
+  }
+
+  .ptp-refshot-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border-subtle);
+  }
+
+  .ptp-refshot-cell {
+    margin: 0;
+    padding: 0.9rem 1.15rem;
+    background: var(--surface-1);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .ptp-refshot-cell dd {
+    margin: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  @media (max-width: 640px) {
+    .ptp-refshot-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ptp-refshot-cell:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

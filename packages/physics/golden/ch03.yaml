@@ -1,0 +1,61 @@
+# Suite Ch3: Aperture, DoF, PDAF & Stabilization
+- id: CH3_DOF_50MM_F28
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §3.4
+  fn: camera/apertureDof#depthOfField_mm
+  inputs: { f_mm: 50.0, N: 2.8, c_mm: 0.030, s_mm: 3000.0 }
+  expected:
+    H_mm: 29811.9048 # f^2/(N*c) + f
+    D_near_mm: 2729.4563 # s*(H-f)/(H+s-2f)
+    D_far_mm: 3330.0773 # s*(H-f)/(H-s)
+    DoF_mm: 600.6210
+  tol_rel: 1e-4
+
+- id: CH3_TSTOP_AND_COC
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §3.4
+  fn: camera/apertureDof#tStop
+  inputs: { N: 1.4, tau: 0.85, sensor_w_mm: 36.0, sensor_h_mm: 24.0 }
+  # The source values are rounded to five decimal places, beyond its relative tolerance.
+  reported: { coc_1500_mm: 0.02884, coc_1730_mm: 0.02501 }
+  expected:
+    T_stop: 1.5185 # 1.4 / sqrt(0.85)
+    diag_mm: 43.2666
+    coc_1500_mm: 0.028844410
+    coc_1730_mm: 0.025009604
+  tol_rel: 1e-4
+
+- id: CH3_IRIS_STARBURST_COUNT
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §3.4
+  fn: camera/apertureDof#starburstCount
+  inputs: { blades_odd: 9, blades_even: 8 }
+  expected:
+    spikes_odd: 18
+    spikes_even: 8
+
+- id: CH3_PDAF_DISPARITY
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §3.4
+  fn: camera/afPdafCdaf#pdafDisparity_um
+  inputs: { defocus_dz_mm: 0.15, N_af: 5.6, pixel_pitch_um: 3.76 }
+  expected:
+    disparity_dx_um: 26.786 # dz / N_af
+    disparity_px: 7.124
+  tol_rel: 1e-3
+
+- id: CH3_SHAKE_BLUR_AND_CIPA
+  source: docs/research/02_af_ibis_shutter_and_cmos_sensor.md §3.4
+  fn: camera/ibisOis#cipaStabilization_stops
+  inputs:
+    pitch_deg: 0.1
+    f_tele_mm: 200.0
+    f_wide_mm: 24.0
+    shift_Y_mm: 0.5
+    m_macro: 1.0
+    m_portrait: 0.05
+    cipa_stops: 5.5
+    t_off_s: 0.005 # 1/200 s
+  expected:
+    blur_tele_um: 349.07
+    blur_wide_um: 41.89
+    blur_macro_um: 500.0
+    blur_portrait_um: 25.0
+    t_on_s: 0.2263 # (1/200) * 2^5.5
+  tol_rel: 1e-3

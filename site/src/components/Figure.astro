@@ -1,0 +1,46 @@
+---
+import { loadAnatomyFigure, type AnatomyFigureName } from '../figures/index';
+
+export interface Props {
+  name: AnatomyFigureName;
+  id?: string;
+  fig: string;
+  title: string;
+  hint: string;
+  readout?: string;
+  caption: string;
+  keys?: readonly { label: string; mark: 'raised' | 'lit' | 'dim' }[];
+}
+
+const { name, id, fig, title, hint, readout, caption, keys = [] } = Astro.props;
+const built = await loadAnatomyFigure(name);
+const resolvedReadout = readout ?? `${built.parts} PARTS · AUDITED`;
+---
+<figure class="ptp-figure-wrap" id={id ?? `fig-${name}`}>
+  <div class="iso-figure">
+    <div class="iso-plate">
+      <div class="iso-plate-corners" aria-hidden="true">
+        <span class="iso-plate-corner" data-corner="fig">{fig}</span>
+        <span class="iso-plate-corner" data-corner="title">{title}</span>
+        <span class="iso-plate-corner" data-corner="hint">{hint}</span>
+        <span class="iso-plate-corner" data-corner="readout">{resolvedReadout}</span>
+      </div>
+      <div class="ptp-iso-stage" set:html={built.svg} />
+    </div>
+    <figcaption class="iso-legend">
+      {keys.length > 0 && (
+        <div class="iso-keys" aria-hidden="true">
+          {keys.map((item) => (
+            <span class="iso-key">
+              <svg class="iso-swatch" data-mark={item.mark} viewBox="0 0 16 10">
+                <path d="M1 7L6 3L15 3L10 7Z" />
+              </svg>
+              <span>{item.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      <p class="ptp-caption" style="margin:0;max-width:none;">{caption}</p>
+    </figcaption>
+  </div>
+</figure>

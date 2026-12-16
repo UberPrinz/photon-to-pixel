@@ -1,0 +1,128 @@
+---
+slug: ch07-color-reconstruction
+chapter: 7
+kicker: 'CHAPTER 07 · WHITE BALANCE, DEMOSAICING, CCM & 3D LUT'
+title: 'Chapter 7: White Balance, Demosaicing, CCM & 3D LUT'
+lead: 'Even after front-end calibration, your sensor still holds a monochrome, greenish Bayer mosaic that looks nothing like a photograph. Here we drive raw electrons through Auto White Balance, four generations of demosaicing, DNG color matrices, and tetrahedral 3D LUTs to resurrect full-color imagery.'
+toc:
+  - { id: 's-7-1', code: '7.1', label: 'AWB Failure Traps & Magenta Highlight Clipping' }
+  - { id: 's-7-2', code: '7.2', label: 'Four-Tier Demosaicing & Frequency-Domain Moiré' }
+  - { id: 's-7-3', code: '7.3', label: 'Luther–Ives Condition, Bradford CAT & CCM Noise' }
+  - { id: 's-7-4', code: '7.4', label: 'Tetrahedral 3D LUT & 8-Pass RAW→ISP Assembly' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-7-1">
+## 7.1 AWB Failure Traps & Magenta Highlight Clipping
+
+A sheet of white paper reflects deeply orange light under a **2850 K tungsten bulb** yet looks clean white under midday sun (<Val ref="shot.wbK" />). Human vision relies on effortless <Term id="color-constancy" locale="en" /> to discount the illuminant cast, whereas a silicon sensor faithfully records an amber tungsten frame—or a sickly green daylight RAW dominated by its sensitive green photosites.
+
+Auto White Balance (AWB) is the ISP's first scalpel: estimate the scene illuminant and scale the red and blue channels to match green. Every statistical assumption has an Achilles heel, however. **Gray World** assumes the scene averages to neutral gray, so filling the frame with a terracotta red wall shifts neutral whites violently toward cyan. **Max-RGB** assumes the brightest spot is a white specular highlight and falters whenever no true white surface exists.
+
+An even sneakier mathematical failure strikes bright clouds and lamps: <Term id="magenta-clipping" locale="en" />. Because the green channel is most sensitive, a bright white highlight at 1.4× full well **clips green flat at 1.00** while red and blue remain unclipped. Multiplying red by 1.92× and blue by 1.54× during white balance turns a pure white cloud vividly magenta! Click the three presets below to watch the full-well bars trigger magenta highlights and see highlight recovery repair them:
+
+<Lab id="ch7.awb-magenta" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-7-1-awb" title="Deep Dive: Minkowski p-Norm AWB, McCamy CCT & Highlight Reconstruction" locale="en">
+  <p>
+    Finlayson &amp; Trezzi (2004) showed that Buchsbaum's (1980) Gray World (p=1), Shades of Gray (p≈6), and Land's (1977) Retinex / Max-RGB (p→∞) are special cases of a unified Minkowski p-norm estimator. Candidate illuminants constrained near the Planckian locus map to Correlated Color Temperature via McCamy's (1992) cubic polynomial within &lt;2 K<Cite id="buchsbaum-1980" locale="en" /><Cite id="land-1977" locale="en" /><Cite id="finlayson-trezzi-2004" locale="en" /><Cite id="mccamy-1992" locale="en" />.
+  </p>
+  <Formula
+    id="ch7-awb-minkowski"
+    tex={String.raw`e_c(p) = \left(\frac{1}{N}\sum_{i\in\Omega} I_{c,i}^{\,p}\right)^{1/p}, \qquad g_R = \frac{e_G}{e_R},\quad g_G = 1,\quad g_B = \frac{e_G}{e_B}`}
+    label="Minkowski p-norm illuminant estimation and green-anchored white-balance gains"
+  />
+  <Formula
+    id="ch7-mccamy"
+    tex={String.raw`n = \frac{x - 0.3320}{y - 0.1858}, \qquad \text{CCT}(x,y) = -449\,n^3 + 3525\,n^2 - 6823.3\,n + 5520.33`}
+    label="McCamy (1992) explicit cubic Correlated Color Temperature polynomial"
+  />
+  <p>
+    Highlight reconstruction offers three engineering trade-offs: safe white clipping clamps at min(g_R, g_G, g_B) to guarantee zero magenta at the cost of 0.5–1 EV of highlight texture; luma-preserving desaturation keeps unclipped gradients while fading chroma smoothly to white; and cross-channel ratio propagation infers clipped green from unclipped red/blue using local neighborhood ratios.
+  </p>
+</Deep>
+</section>
+
+<section id="s-7-2">
+## 7.2 Four-Tier Demosaicing & Frequency-Domain Moiré
+
+Every CMOS photosite wears only one color filter out of red, green, or blue (the RGGB Bayer mosaic), meaning **two-thirds of every pixel's color is physically missing**. Reconstructing full RGB triplets at every site is called <Term id="demosaicing" locale="en" />.
+
+Inspecting a Bayer mosaic in the 2D Fourier domain immediately explains why this interpolation makes or breaks image crispness: **a single monochrome array frequency-multiplexes baseband luminance L at the origin alongside chrominance carriers C₁ at the corners and C₂ at the edges**. When fine black-and-white stripes—such as a tweed jacket or the center of a Siemens Star—spill across the luminance band into C₂, the demosaicer demodulates monochrome detail as vivid rainbow <Term id="color-moire" locale="en" />. Meanwhile, naive isotropic bilinear averaging across a sharp black-to-white edge alternates color offsets between red and blue rows, carving out a jagged <Term id="zipper-effect" locale="en" />.
+
+Stepping from Nearest Neighbor to 3×3 Bilinear, Malvar–He–Cutler 5×5 gradient-corrected kernels, and Hamilton–Adams directional interpolation progressively purges zippering and false color. Drag the split wipe and 20× loupe below while watching the live 2D FFT spectrum respond:
+
+<Lab id="ch7.demosaic-arena" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-7-2-demosaic" title="Deep Dive: Bayer Carrier Spectrum, Malvar 5×5 & Hamilton–Adams Gradients" locale="en">
+  <p>
+    Bayer (1976) devoted 50% of photosites to a quincunx green lattice matching human luminance acuity; Alleysson et al. (2005) formalized its exact spatial-frequency modulation. Malvar, He &amp; Cutler (2004) and Getreuer (2011) achieved a +5.5 dB PSNR leap with four integer 5×5 gradient-corrected kernels, while Hamilton &amp; Adams (1997) and Hirakawa &amp; Parks (2005, AHD) eliminated zippering by interpolating strictly parallel to detected edges in color-difference space<Cite id="bayer-1976" locale="en" /><Cite id="alleysson-2005" locale="en" /><Cite id="malvar-2004" locale="en" /><Cite id="getreuer-2011" locale="en" /><Cite id="hamilton-adams-1997" locale="en" /><Cite id="hirakawa-parks-2005" locale="en" />.
+  </p>
+  <Formula
+    id="ch7-alleysson"
+    tex={String.raw`I_{\text{CFA}}(y,x) = \frac{R+2G+B}{4} + \frac{-R+2G-B}{4}(-1)^{x+y} + \frac{R-B}{4}\big((-1)^x + (-1)^y\big)`}
+    label="Alleysson et al. (2005) Bayer CFA spatial-frequency carrier decomposition"
+  />
+  <Formula
+    id="ch7-hamilton-adams"
+    tex={String.raw`\Delta H = |G_{r,c-1}-G_{r,c+1}| + |2R_{r,c}-R_{r,c-2}-R_{r,c+2}|, \quad \Delta V = |G_{r-1,c}-G_{r+1,c}| + |2R_{r,c}-R_{r-2,c}-R_{r+2,c}|`}
+    label="Hamilton–Adams directional classifier combining green gradient and chroma Laplacian"
+  />
+</Deep>
+</section>
+
+<section id="s-7-3">
+## 7.3 Luther–Ives Condition, Bradford CAT & CCM Noise
+
+Even after flawless white balance and demosaicing, camera-native linear RGB still looks desaturated and muddy. To harvest maximum photons in low light, real CMOS organic dye filters must stay **broad and heavily overlapping**—red leaks yellow-green light, while green admits both red and blue—violating the ideal colorimetric <Term id="luther-ives" locale="en" />.
+
+To decouple overlapping sensor bands into accurate human colorimetry, the ISP applies a 3×3 <Term id="ccm" locale="en" /> with diagonal entries above 1 and negative off-diagonal terms that subtract cross-channel leakage, strictly constrained to **row sums equal to 1** so neutral grays remain untinted.
+
+Physics extracts an unforgiving price here: **cross-channel subtraction cancels color overlap, but random noise variances only add because squaring turns every negative weight positive!** Pushing CCM saturation higher multiplies shadow chroma noise variance by the sum of squared matrix entries. Push the decoupling slider to 1.5× below and watch the shadow noise strip explode in color speckles as the 24 patches grow richer:
+
+<Lab id="ch7.ccm-noise" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-7-3-ccm" title="Deep Dive: Adobe DNG 1.7 Dual Illuminants, Bradford CAT & Variance Gain" locale="en">
+  <p>
+    Because non-Luther–Ives sensors exhibit illuminant-dependent metamerism, Adobe DNG 1.7 (2023) interpolates calibrated StdA (2856 K) and D65 (6504 K) matrices in inverse temperature (mired), adapts white points via Lam's (1985) <Term id="bradford-cat" locale="en" /> to D50 PCS, and transforms to Linear sRGB, Display P3, Rec.2020, or ACEScg—evaluated against the 24-patch McCamy (1976) Macbeth ColorChecker<Cite id="luther-ives-1927" locale="en" /><Cite id="adobe-dng-1-7" locale="en" /><Cite id="lam-1985-bradford" locale="en" /><Cite id="iec-61966-2-1" locale="en" /><Cite id="itu-bt2020-2015" locale="en" /><Cite id="ampas-acescg-2015" locale="en" /><Cite id="mccamy-colorchecker-1976" locale="en" />.
+  </p>
+  <Formula
+    id="ch7-dng-bradford"
+    tex={String.raw`w_1 = \mathrm{clamp}\!\left(\frac{T^{-1}-T_2^{-1}}{T_1^{-1}-T_2^{-1}},\,0,\,1\right), \qquad \mathbf{M}_{\text{CAT}} = \mathbf{M}_{\text{B}}^{-1}\,\mathrm{diag}\!\left(\frac{\boldsymbol{\rho}_d}{\boldsymbol{\rho}_s}\right)\mathbf{M}_{\text{B}}`}
+    label="DNG dual-illuminant inverse-CCT interpolation and Bradford cone-space adaptation"
+  />
+  <Formula
+    id="ch7-ccm-noise"
+    tex={String.raw`\sum_{j=1}^{3} m_{ij} = 1, \qquad \mathrm{Var}(y_i) = \sum_{j=1}^{3} m_{ij}^2\,\sigma_j^2 \;\xrightarrow{\text{equal }\sigma}\; \left(\sum_{j=1}^{3} m_{ij}^2\right)\sigma^2`}
+    label="CCM neutral row-sum constraint and per-channel noise variance amplification"
+  />
+</Deep>
+</section>
+
+<section id="s-7-4">
+## 7.4 Tetrahedral 3D LUT & 8-Pass RAW→ISP Assembly
+
+A 3×3 matrix is globally rigid—it cannot warm sunlit highlights, cool deep shadows, and protect skin tones simultaneously. That is why film simulations and cinema color pipelines culminate in a <Term id="lut-3d" locale="en" />: a discrete 33×33×33 color lattice encoding arbitrary nonlinear RGB deformations.
+
+How you interpolate between lattice points separates clean film science from muddy presets. **Trilinear interpolation** blends all 8 cube corners, leaking bold corner hue twists into neutral mid-grays. The industry gold standard, <Term id="tetrahedral-interp" locale="en" />, slices each cell along the neutral gray diagonal into 6 tetrahedra and reads just 4 corners—guaranteeing **exact neutral-axis invariance** no matter how stylized the surrounding palette becomes.
+
+Below stands the chapter's centerpiece **8-Pass GPU RAW→ISP Microscope**: starting from a cold 14-bit Bayer mosaic, toggle through BLC → DPC → LSC → AWB → Malvar Demosaic → CCM → 3D LUT → sRGB, and click anywhere on the canvas to read all eight double-precision CPU pipeline stages at that exact pixel:
+
+<Lab id="ch7.lut-isp-pipeline" locale="en" surfaceKind="cavity" />
+
+<Deep id="deep-7-4-lut" title="Deep Dive: Six-Tetrahedron Barycentric Interpolation & Modular ISP Flow" locale="en">
+  <p>
+    Sakamoto &amp; Itooka (1981) and Kasson et al. (1995) established the six-tetrahedron neutral-diagonal decomposition for 3D LUTs; complete modular RAW-to-sRGB pipeline architectures are surveyed in Ramanath et al. (2005) and Karaimer &amp; Brown (2016)<Cite id="sakamoto-1981-lut" locale="en" /><Cite id="karaimer-brown-2016" locale="en" /><Cite id="ramanath-2005" locale="en" />.
+  </p>
+  <Formula
+    id="ch7-tetrahedral"
+    tex={String.raw`C_{\text{tetra}} = (1 - d_a)C_{000} + (d_a - d_b)C_{a} + (d_b - d_c)C_{ab} + d_c C_{111} \quad (d_a \ge d_b \ge d_c)`}
+    label="General sorted-axis barycentric tetrahedral 3D LUT interpolation (neutral-invariant)"
+  />
+</Deep>
+</section>

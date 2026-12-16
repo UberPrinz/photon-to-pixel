@@ -1,0 +1,218 @@
+# Photon to Pixel · M3 Primary References (Ch.4–Ch.6)
+# Authoritative international standards, foundational papers, patents, and empirical datasets for Ch.4–Ch.6.
+
+- id: iso-2720-1974
+  authors: ISO (International Organization for Standardization)
+  year: 1974
+  title: "ISO 2720:1974 Photography — General purpose photographic exposure meters (photoelectric type)"
+  venue: International Organization for Standardization, Geneva
+  note_zh: 规定反射式测光核心方程 N²/t = L·S/K 与校准常数 K ∈ [10.6, 13.4]（Canon/Nikon/Sekonic 取 12.5，Minolta/Pentax 历史取 14）。
+  note_en: Defines the reflected-light metering equation N²/t = L·S/K and calibration constant K ∈ [10.6, 13.4] (12.5 vs 14).
+  chapters: [ch04]
+
+- id: iso-12232-2019
+  authors: ISO (International Organization for Standardization)
+  year: 2019
+  title: "ISO 12232:2019 Photography — Digital still cameras — Determination of exposure index, ISO speed ratings, SOS, and REI (3rd ed.)"
+  venue: International Organization for Standardization, Geneva
+  note_zh: 定义数码相机饱和度基准感光度 S_sat = 78/H_sat、标准输出灵敏度 SOS = 10/H_sos（高光余量 2.96 EV）与推荐曝光指数 REI。
+  note_en: Defines saturation-based speed S_sat = 78/H_sat, standard output sensitivity SOS = 10/H_sos (2.96 EV headroom), and REI.
+  chapters: [ch04]
+
+- id: ansi-apex-1986
+  authors: ANSI / ASA
+  year: 1986
+  title: "ANSI PH2.7-1986 Photographic Exposure Guide & APEX Additive System of Photographic Exposure"
+  venue: American National Standards Institute
+  note_zh: 确立曝光值 EV = log₂(N²/t) 对数体系及自然场景 12%–13% 平均反射率与 18% 灰卡半档偏差的测光推导。
+  note_en: Establishes the logarithmic APEX EV = log₂(N²/t) scale and the 12%–13% scene-average vs 18% gray-card calibration offset.
+  chapters: [ch04]
+
+- id: adams-1981
+  authors: Adams, A.
+  year: 1981
+  title: The Negative (The New Ansel Adams Photography Series, Book 2)
+  venue: Little, Brown and Company (New York Graphic Society)
+  note_zh: 通过分区曝光法系统阐明中灰锚点与“白加黑减”测光补偿直觉，将物理亮度映射至视觉影调。
+  note_en: Codifies the Zone System and middle-gray exposure compensation intuition linking scene luminance to tonal placement.
+  chapters: [ch04]
+
+- id: kasson-rolling-2023
+  authors: Kasson, J., & Horshack
+  year: 2023
+  title: Oscilloscope-Based 14-Bit Electronic Rolling Shutter Readout Time Measurements Database
+  venue: The Last Word / DPReview / GitHub Rolling Shutter Archive
+  note_zh: 实测非堆栈全画幅（67–99 ms）与堆栈式全画幅（Nikon Z9 / Sony A1 约 3.7–3.9 ms）真实 14-bit 卷帘扫描耗时。
+  note_en: Empirical 14-bit electronic rolling shutter readout timings comparing non-stacked (67–99 ms) vs stacked CMOS (3.7–3.9 ms).
+  chapters: [ch04]
+
+- id: sakakibara-2018
+  authors: Sakakibara, M., Ogawa, K., Sakai, S., Tochigi, Y., Honda, K., Kikuchi, H., et al.
+  year: 2018
+  title: A Back-Illuminated Global-Shutter CMOS Image Sensor with Pixel-Parallel 14b Subthreshold ADC
+  venue: 2018 IEEE International Solid-State Circuits Conference (ISSCC), 80–82
+  note_zh: 揭示背照堆栈式全局快门 CMOS 像素内遮光存储节点、零果冻畸变及满阱容量/寄生光敏度工程权衡。
+  note_en: Demonstrates back-illuminated stacked global-shutter CMOS with in-pixel shielded memory nodes and FWC/PLS trade-offs.
+  chapters: [ch04, ch05]
+
+- id: emva-1288-2016
+  authors: EMVA 1288 Working Group (Ed. Jähne, B.)
+  year: 2016
+  title: "EMVA Standard 1288, Release 3.1: Standard for Characterization of Image Sensors and Cameras"
+  venue: European Machine Vision Association
+  note_zh: 建立线性数字相机光子转移曲线（PTC）、量子效率、绝对灵敏度阈值与动态范围的标准数学与测量体系。
+  note_en: Establishes the linear camera noise model, photon transfer curve (PTC), absolute sensitivity threshold, and dynamic range.
+  chapters: [ch05]
+
+- id: emva-1288-2021
+  authors: EMVA 1288 Working Group
+  year: 2021
+  title: "EMVA Standard 1288, Release 4.0 Linear & General: Standard for Characterization of Image Sensors and Cameras"
+  venue: European Machine Vision Association
+  note_zh: 扩展线性与非线性成像系统噪声、DSNU/PRNU 空间非均匀性与双转换增益多段线性标定规范。
+  note_en: Extends EMVA 1288 characterization to DSNU/PRNU spatial non-uniformity and multi-gain linear camera pipelines.
+  chapters: [ch05]
+
+- id: fossum-1997
+  authors: Fossum, E. R.
+  year: 1997
+  title: "CMOS Image Sensors: Electronic Camera-on-a-Chip"
+  venue: IEEE Transactions on Electron Devices, 44(10), 1689–1698
+  note_zh: 奠定现代有源像素传感器（APS）片上集成、相关双采样（CDS）与低功耗 CMOS 成像的里程碑论文。
+  note_en: Foundational paper establishing Active Pixel Sensor (APS) architecture, correlated double sampling, and CMOS imaging.
+  chapters: [ch05]
+
+- id: fossum-hondongwa-2014
+  authors: Fossum, E. R., & Hondongwa, D. B.
+  year: 2014
+  title: A Review of the Pinned Photodiode for CCD and CMOS Image Sensors
+  venue: IEEE Journal of the Electron Devices Society (JEDS), 2(3), 33–43
+  note_zh: 系统阐述 4T-APS 钳位光电二极管（PPD）表面 p+ 钝化、无滞留完全电荷转移及 kTC 复位噪声精确消除机制。
+  note_en: Comprehensive review of the 4T-APS pinned photodiode (PPD), complete charge transfer, and kTC reset-noise cancellation.
+  chapters: [ch05]
+
+- id: green-2008
+  authors: Green, M. A.
+  year: 2008
+  title: Self-consistent optical parameters of intrinsic silicon at 300 K including temperature coefficients
+  venue: Solar Energy Materials and Solar Cells, 92(11), 1305–1310
+  note_zh: 提供 300 K 本征硅精确消光系数与波长相关吸收深度（450 nm 0.39 µm、550 nm 1.56 µm、650 nm 3.58 µm）。
+  note_en: Self-consistent 300 K intrinsic silicon extinction coefficients and absorption depths (0.39, 1.56, and 3.58 µm at 450/550/650 nm).
+  chapters: [ch05]
+
+- id: kagawa-2016
+  authors: Kagawa, Y., Fujii, N., Aoyagi, K., Kobayashi, Y., Nishi, S., Todaka, N., et al.
+  year: 2016
+  title: Novel stacked CMOS image sensor with advanced Cu2Cu hybrid bonding
+  venue: 2016 IEEE International Electron Devices Meeting (IEDM), Paper 8.4, 8.4.1–8.4.4
+  note_zh: 展示采用晶圆级 Cu-Cu 直接混合键合将像素层与高速逻辑/ADC 层三维堆叠的现代 Stacked CMOS 核心工艺。
+  note_en: Introduces wafer-level Cu-Cu direct hybrid bonding uniting BSI pixel arrays with high-speed logic/ADC wafers.
+  chapters: [ch05]
+
+- id: solhusvik-2013
+  authors: Solhusvik, J., Kuang, J., Lin, Z., Manabe, S., Lyu, J., & Rhodes, H.
+  year: 2013
+  title: A Comparison of High Dynamic Range CIS Technologies for Automotive and Consumer Imaging (DR-Pix / Dual Conversion Gain)
+  venue: International Image Sensor Workshop (IISW) Proceedings
+  note_zh: 剖析 FD 并联电容切换双转换增益（DCG / LCG ↔ HCG）如何同时兼顾低 ISO 满阱与高 ISO 超低读出噪声。
+  note_en: Analyzes Dual Conversion Gain (LCG ↔ HCG) FD capacitance switching for simultaneous high full-well and ultra-low read noise.
+  chapters: [ch05]
+
+- id: bayer-1976
+  authors: Bayer, B. E.
+  year: 1976
+  title: Color Imaging Array
+  venue: U.S. Patent No. 3,971,065 (Eastman Kodak Company)
+  note_zh: 发明经典的 2×2 RGGB 拜耳彩色滤光片阵列，以 50% 绿像素梅花采样匹配人眼明视觉亮度敏锐度。
+  note_en: Original patent introducing the 2×2 RGGB Bayer Color Filter Array with 50% green luminance-priority sampling.
+  chapters: [ch05, ch06]
+
+- id: janesick-2007
+  authors: Janesick, J. R.
+  year: 2007
+  title: "Photon Transfer: DN → λ"
+  venue: SPIE Press Monograph, Vol. PM170
+  note_zh: 光子转移曲线（PTC）、散粒噪声/读出噪声/FPN 分离及硅暗电流 5.5–8°C 温度倍增律的权威专著。
+  note_en: Definitive monograph on Photon Transfer Curves, shot/read/FPN separation, and silicon dark-current temperature doubling.
+  chapters: [ch05]
+
+- id: claff-p2p-2024
+  authors: Claff, W. J. (Bill Claff)
+  year: 2024
+  title: "Photons to Photos: Input-Referred Read Noise & Photographic Dynamic Range Sensor Database"
+  venue: Photons to Photos Empirical Sensor Characterization Archive
+  note_zh: 公开实测 Sony A7 III（ISO 640）、A7R V（ISO 320）与 A9 III 等机型的双原生 ISO 读出噪声断崖与动态范围曲线。
+  note_en: Empirical input-referred read noise and photographic dynamic range benchmarks documenting DCG steps (A7 III ISO 640, A7R V ISO 320).
+  chapters: [ch05]
+
+- id: sony-emva-datasheets
+  authors: Sony Semiconductor Solutions & Teledyne FLIR
+  year: 2023
+  title: EMVA 1288 CMOS Image Sensor Characterization Datasheets (IMX183, IMX410, IMX571)
+  venue: Sony Semiconductor / Teledyne FLIR Machine Vision Technical Reports
+  note_zh: 提供从 1 英寸、APS-C 到全画幅 BSI 传感器的实测满阱容量（2500–4000 e⁻/µm²）、量子效率与暗电流数据。
+  note_en: Measured full-well capacities (2500–4000 e⁻/µm²), quantum efficiency, and dark current across 1-inch, APS-C, and full-frame BSI sensors.
+  chapters: [ch05]
+
+- id: karaimer-brown-2016
+  authors: Karaimer, H. C., & Brown, M. S.
+  year: 2016
+  title: A Software Platform for Manipulating the Camera Imaging Pipeline
+  venue: European Conference on Computer Vision (ECCV 2016), LNCS 9905, 429–444
+  note_zh: 梳理现代相机 ISP 从线性 Bayer RAW 域（BLC/DPC/LSC/WB）到去马赛克、CCM 与显示非线性域的标准拓扑。
+  note_en: Maps the canonical camera ISP topology from linear Bayer RAW preprocessing through demosaicing, CCM, and display rendering.
+  chapters: [ch06]
+
+- id: ramanath-2005
+  authors: Ramanath, R., Snyder, W. E., Yoo, Y., & Drew, M. S.
+  year: 2005
+  title: Color Image Processing Pipeline
+  venue: IEEE Signal Processing Magazine, 22(1), 34–43
+  note_zh: 综述单传感器数字相机硬件 ISP 流水线设计原则、黑电平/坏点/暗角前端预处理顺序及误差传播抑制。
+  note_en: Surveys single-sensor digital camera ISP architecture, RAW front-end ordering, and error-propagation containment.
+  chapters: [ch06]
+
+- id: delbracio-2021
+  authors: Delbracio, M., Kelly, D., Brown, M. S., & Milanfar, P.
+  year: 2021
+  title: "Mobile Computational Photography: A Tour"
+  venue: Annual Review of Vision Science, 7, 571–604
+  note_zh: 剖析现代移动计算摄影 ISP 如何在去马赛克前的线性 RAW 域保持噪声空间独立性并衔接多帧融合。
+  note_en: Reviews modern mobile ISP architectures preserving spatial noise independence in linear Bayer RAW prior to demosaicing.
+  chapters: [ch06]
+
+- id: foi-2008
+  authors: Foi, A., Trimeche, M., Katkovnik, V., & Egiazarian, K.
+  year: 2008
+  title: Practical Poissonian-Gaussian Noise Modeling and Fitting for Single-Image Raw-Data
+  venue: IEEE Transactions on Image Processing, 17(10), 1737–1754
+  note_zh: 建立单帧 RAW 数据泊松-高斯异方差噪声模型 Var(z) = αy + σ² 及其黑电平截断偏差统计分析。
+  note_en: Establishes the single-image RAW Poisson-Gaussian heteroscedastic noise model Var(z) = αy + σ² and clipping bias analysis.
+  chapters: [ch06]
+
+- id: starck-1998
+  authors: Starck, J.-L., Murtagh, F., & Bijaoui, A.
+  year: 1998
+  title: Image Processing and Data Analysis — The Multiscale Approach
+  venue: Cambridge University Press
+  note_zh: 提出适用于泊松散粒噪声叠加高斯读出噪声的广义 Anscombe 方差稳定变换（GAT），将全阶方差拉平为 1。
+  note_en: Introduces the Generalized Anscombe Transform (GAT) stabilizing Poisson-Gaussian variance to unity across luminance.
+  chapters: [ch06]
+
+- id: makitalo-foi-2013
+  authors: Mäkitalo, M., & Foi, A.
+  year: 2013
+  title: Optimal Inversion of the Generalized Anscombe Transformation for Poisson-Gaussian Noise
+  venue: IEEE Transactions on Image Processing, 22(1), 91–103
+  note_zh: 导出广义 Anscombe 变换的闭式无偏逆变换，彻底消除低光子暗部因 Jensen 不等式产生的系统性亮度偏移。
+  note_en: Derives the closed-form unbiased inverse Generalized Anscombe Transform eliminating low-photon Jensen bias.
+  chapters: [ch06]
+
+- id: adobe-dng-17
+  authors: Adobe Inc.
+  year: 2023
+  title: Digital Negative (DNG) Specification, Version 1.7.0.0
+  venue: Adobe Systems Incorporated
+  note_zh: 规范 RAW 线性黑电平（BlackLevel）、白电平（WhiteLevel）与 OpcodeList2 四通道 2D 网格镜头阴影 GainMap。
+  note_en: Standardizes RAW linear BlackLevel/WhiteLevel normalization and 4-channel 2D mesh GainMap lens shading correction.
+  chapters: [ch06]

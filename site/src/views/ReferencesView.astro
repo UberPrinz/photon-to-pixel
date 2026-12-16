@@ -1,0 +1,271 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { CHAPTERS } from '../content/chapters';
+import { loadReferences, type ReferenceEntry } from '../content/loaders';
+import { getTranslator, withBase } from '../i18n/index';
+
+export interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getTranslator(locale);
+const refs = loadReferences();
+
+const chapterHrefByCode = new Map<string, string>();
+for (const ch of CHAPTERS) {
+  chapterHrefByCode.set(
+    `ch${ch.code}`,
+    locale === 'en' ? withBase(`en/${ch.slug}/`) : withBase(`${ch.slug}/`),
+  );
+}
+
+// Preserve global [1]..[N] index while grouping each reference under its primary chapter
+const indexedRefs = refs.map((ref, idx) => ({ ref, num: idx + 1 }));
+const groups = CHAPTERS.map((ch) => {
+  const codeKey = `ch${ch.code}`;
+  const items = indexedRefs.filter(({ ref }) => {
+    const primary = ref.chapters[0]?.toLowerCase() ?? 'ch01';
+    return primary === codeKey;
+  });
+  return {
+    chapter: ch,
+    codeKey,
+    href: chapterHrefByCode.get(codeKey)!,
+    items,
+  };
+}).filter((g) => g.items.length > 0);
+---
+<BaseLayout
+  title={t('refs.title')}
+  description={t('refs.lead')}
+  locale={locale}
+  fontBundle="references"
+  currentNav="references"
+>
+  <header class="ptp-refs-head">
+    <div class="ptp-refs-kicker-row">
+      <p class="ptp-kicker">{t('refs.totalBadge')}</p>
+      <span class="ptp-lab-pill ptp-mono">{refs.length} {t('refs.chapterEntries')}</span>
+    </div>
+    <h1>{t('refs.title')}</h1>
+    <p class="ptp-lead">{t('refs.lead')}</p>
+
+    <nav class="ptp-refs-jump" aria-label={t('refs.chapterJump')}>
+      {groups.map((g) => (
+        <a class="ptp-refs-jump-pill ptp-mono" href={`#refs-${g.codeKey}`} data-fit>
+          <span>CH.{g.chapter.code}</span>
+          <span class="ptp-refs-jump-count">{g.items.length}</span>
+        </a>
+      ))}
+    </nav>
+  </header>
+
+  <div class="ptp-refs-groups">
+    {groups.map((group) => (
+      <section class="ptp-refs-group" id={`refs-${group.codeKey}`} aria-labelledby={`refs-h-${group.codeKey}`}>
+        <div class="ptp-refs-group-head">
+          <div>
+            <p class="ptp-kicker ptp-mono">CH.{group.chapter.code}</p>
+            <h2 id={`refs-h-${group.codeKey}`} class="ptp-refs-group-title">
+              <a href={group.href}>{t(group.chapter.titleKey)}</a>
+            </h2>
+          </div>
+          <span class="ptp-lab-pill ptp-mono">{group.items.length} {t('refs.chapterEntries')}</span>
+        </div>
+
+        <ol class="ptp-refs-list">
+          {group.items.map(({ ref, num }: { ref: ReferenceEntry; num: number }) => (
+            <li class="ptp-ref-item" id={`ref-${ref.id}`}>
+              <span class="ptp-ref-num ptp-mono">[{num}]</span>
+              <div class="ptp-ref-body">
+                <p class="ptp-ref-title">
+                  <strong>{ref.authors}</strong> ({ref.year}). <em>{ref.title}</em>. {ref.venue}.
+                </p>
+                <p class="ptp-caption ptp-ref-note">
+                  {locale === 'en' ? ref.note_en : ref.note_zh}
+                </p>
+                {ref.chapters.length > 0 && (
+                  <p class="ptp-ref-links ptp-mono">
+                    {t('refs.citedIn')}:
+                    {ref.chapters.map((ch) => {
+                      const chHref = chapterHrefByCode.get(ch.toLowerCase());
+                      if (chHref) {
+                        return <a class="ptp-ref-chip ptp-ref-link" href={chHref}>{ch.toUpperCase()} ↩</a>;
+                      }
+                      return <span class="ptp-ref-chip">{ch.toUpperCase()}</span>;
+                    })}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))}
+  </div>
+</BaseLayout>
+
+<style>
+  .ptp-refs-head {
+    padding-bottom: 1.75rem;
+    margin-bottom: 2.25rem;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .ptp-refs-kicker-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .ptp-refs-kicker-row .ptp-kicker {
+    margin: 0;
+  }
+
+  .ptp-refs-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 1.25rem;
+  }
+
+  .ptp-refs-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-hairline);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    text-decoration: none;
+    transition: border-color 140ms ease, color 140ms ease;
+  }
+
+  .ptp-refs-jump-pill:hover {
+    border-color: var(--accent-optical);
+    color: var(--accent-optical);
+  }
+
+  .ptp-refs-jump-count {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+  }
+
+  .ptp-refs-groups {
+    display: grid;
+    gap: 2.75rem;
+  }
+
+  .ptp-refs-group {
+    scroll-margin-top: calc(var(--topbar-h) + 1rem);
+  }
+
+  .ptp-refs-group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .ptp-refs-group-head .ptp-kicker {
+    margin: 0 0 0.2rem;
+    color: var(--accent-optical);
+  }
+
+  .ptp-refs-group-title {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 1.22rem;
+  }
+
+  .ptp-refs-group-title a {
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+
+  .ptp-refs-group-title a:hover {
+    color: var(--accent-optical);
+  }
+
+  .ptp-refs-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .ptp-ref-item {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.95rem 1.15rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+    scroll-margin-top: calc(var(--topbar-h) + 1rem);
+  }
+
+  .ptp-ref-item:target {
+    border-color: var(--accent-optical);
+    box-shadow: 0 0 0 1px var(--accent-optical);
+  }
+
+  .ptp-ref-num {
+    color: var(--accent-optical);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .ptp-ref-title {
+    margin: 0;
+    max-width: none;
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+
+  .ptp-ref-note {
+    margin: 0.25rem 0 0;
+    max-width: none;
+  }
+
+  .ptp-ref-links {
+    margin: 0.5rem 0 0;
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .ptp-ref-chip {
+    padding: 0.1rem 0.48rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .ptp-ref-link {
+    color: var(--accent-signal);
+    text-decoration: none;
+    border-color: var(--border-hairline);
+  }
+
+  .ptp-ref-link:hover {
+    border-color: var(--accent-optical);
+    color: var(--accent-optical);
+  }
+</style>

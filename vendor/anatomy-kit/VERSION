@@ -1,0 +1,25 @@
+source: ~/.agents/skills/anatomy
+license: MIT
+vendored_at: 2026-12-11
+files:
+  kit:
+    - iso-kit.mjs
+    - iso-kit.ts
+    - iso.css
+    - lathe.mjs
+    - tube.mjs
+    - audit.mjs
+    - gl.mjs (GLSL_ISO and glCamera ONLY; native WebGL1 glLayer is prohibited by AGENTS.md §4.2)
+    - gl-shared.mjs
+  scripts:
+    - lines.mjs
+    - line-ends.mjs
+    - capture.mjs
+    - drive.mjs
+    - chrome-port.mjs
+    - session.mjs
+    - fingerprint.mjs
+    - inline-kit.mjs
+notes:
+  - Beta 3D turntable mode (kit/turn.mjs) is intentionally excluded per spec §1 & AGENTS.md §5.1.
+  - All figure builds and CI checks must reference vendor/anatomy-kit/ so CI stays self-contained.

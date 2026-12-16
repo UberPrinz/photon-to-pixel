@@ -1,0 +1,310 @@
+---
+import type { LabId, Locale, ParamSpec, ParamValue } from '@ptp/lab-contract';
+import { getLabManifest } from '../labs/manifests';
+import { loadAnatomyFigure, type AnatomyFigureName } from '../figures/index';
+import { getTranslator, withBase, type I18nKey } from '../i18n/index';
+import { resolveI18nReadout } from '../runtime/lab-store';
+
+export interface Props {
+  id: LabId;
+  locale: Locale;
+  surfaceKind?: 'cavity' | 'paper';
+  figure?: AnatomyFigureName;
+  isoGl?: boolean;
+}
+
+const { id, locale, surfaceKind = 'cavity', figure, isoGl = false } = Astro.props;
+const manifest = getLabManifest(id);
+const t = getTranslator(locale);
+
+const defaults: Record<string, ParamValue> = {};
+for (const [key, spec] of Object.entries(manifest.params) as [string, ParamSpec][]) {
+  defaults[key] = spec.default;
+}
+const defaultReadouts = manifest.derive(defaults) as Record<string, number>;
+const anchorId = `lab-${id.replace(/\./g, '-')}`;
+const hasGl = manifest.engines.includes('gl');
+const hasC2d = manifest.engines.includes('c2d');
+const hasIso = Boolean(figure);
+const builtFigure = figure ? await loadAnatomyFigure(figure) : null;
+const darkPoster = manifest.posters ? withBase(manifest.posters.dark) : '';
+const lightPoster = manifest.posters ? withBase(manifest.posters.light) : '';
+
+const isSplitGlC2d = !hasIso && hasGl && hasC2d;
+const stageClass = hasIso
+  ? 'ptp-lab-stage ptp-lab-stage--iso'
+  : isSplitGlC2d
+    ? 'ptp-lab-stage ptp-lab-stage--split'
+    : 'ptp-lab-stage';
+const glPaneClass = surfaceKind === 'paper'
+  ? 'ptp-lab-pane ptp-lab-pane--gl ptp-lab-pane--paper'
+  : 'ptp-lab-pane ptp-lab-pane--gl';
+---
+<section
+  class="ptp-lab"
+  id={anchorId}
+  data-lab-id={id}
+  data-state="dormant"
+  data-surface-kind={surfaceKind}
+  aria-label={t(manifest.titleKey)}
+>
+  <header class="ptp-lab-head">
+    <div class="ptp-lab-title-group">
+      <span class="ptp-lab-code">{manifest.code}</span>
+      <h3 class="ptp-lab-title">{t(manifest.titleKey)}</h3>
+    </div>
+    <div class="ptp-lab-meta">
+      <span class="ptp-lab-status-pill" data-lab-badge data-fit>
+        {t('lab.statusLoading')}
+      </span>
+      {manifest.engines.map((eng) => (
+        <span class="ptp-lab-pill">{eng.toUpperCase()}</span>
+      ))}
+    </div>
+  </header>
+
+  <div class={stageClass}>
+    {hasIso && builtFigure && (
+      <div
+        class="ptp-lab-pane ptp-lab-pane--iso"
+        data-iso-figure={figure}
+        data-iso-camera={builtFigure.camera ? JSON.stringify(builtFigure.camera) : undefined}
+        data-iso-projection={builtFigure.projection ? JSON.stringify(builtFigure.projection) : undefined}
+        data-iso-view={JSON.stringify([builtFigure.view.w, builtFigure.view.h])}
+      >
+        <div class="ptp-iso-stage">
+          {isoGl && builtFigure.backSvg && builtFigure.frontSvg ? (
+            <>
+              <Fragment set:html={builtFigure.backSvg} />
+              <canvas
+                class="ptp-iso-layer ptp-iso-gl"
+                data-lab-canvas
+                data-iso-gl="true"
+                data-blend="screen"
+                aria-label={t(manifest.summaryKey)}
+                role="img"
+              ></canvas>
+              <Fragment set:html={builtFigure.frontSvg} />
+              {manifest.posters && (
+                <img
+                  class="ptp-lab-poster"
+                  src={darkPoster}
+                  data-poster-dark={darkPoster}
+                  data-poster-light={lightPoster}
+                  alt={t(manifest.summaryKey)}
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+            </>
+          ) : (
+            <Fragment set:html={builtFigure.svg} />
+          )}
+        </div>
+      </div>
+    )}
+
+    {hasIso && hasGl && !isoGl && (
+      <div class={glPaneClass}>
+        <canvas
+          data-lab-canvas
+          aria-label={t(manifest.summaryKey)}
+          role="img"
+        ></canvas>
+        {manifest.posters && (
+          <img
+            class="ptp-lab-poster"
+            src={darkPoster}
+            data-poster-dark={darkPoster}
+            data-poster-light={lightPoster}
+            alt={t(manifest.summaryKey)}
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </div>
+    )}
+
+    {hasIso && hasC2d && (
+      <div class="ptp-lab-pane ptp-lab-pane--c2d">
+        <canvas
+          data-lab-c2d
+          aria-label={t(manifest.summaryKey)}
+          role="img"
+        ></canvas>
+      </div>
+    )}
+
+    {!hasIso && isSplitGlC2d && (
+      <>
+        <div class={glPaneClass}>
+          <canvas
+            data-lab-canvas
+            aria-label={t(manifest.summaryKey)}
+            role="img"
+          ></canvas>
+          {manifest.posters && (
+            <img
+              class="ptp-lab-poster"
+              src={darkPoster}
+              data-poster-dark={darkPoster}
+              data-poster-light={lightPoster}
+              alt={t(manifest.summaryKey)}
+              loading="lazy"
+              decoding="async"
+            />
+          )}
+        </div>
+        <div class="ptp-lab-pane ptp-lab-pane--c2d">
+          <canvas
+            data-lab-c2d
+            aria-label={t(manifest.summaryKey)}
+            role="img"
+          ></canvas>
+        </div>
+      </>
+    )}
+
+    {!hasIso && !isSplitGlC2d && hasGl && (
+      <>
+        <canvas
+          data-lab-canvas
+          aria-label={t(manifest.summaryKey)}
+          role="img"
+        ></canvas>
+        {manifest.posters && (
+          <img
+            class="ptp-lab-poster"
+            src={darkPoster}
+            data-poster-dark={darkPoster}
+            data-poster-light={lightPoster}
+            alt={t(manifest.summaryKey)}
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </>
+    )}
+
+    {!hasIso && !hasGl && hasC2d && (
+      <canvas
+        data-lab-c2d
+        aria-label={t(manifest.summaryKey)}
+        role="img"
+      ></canvas>
+    )}
+  </div>
+
+  <p class="ptp-lab-fallback-note ptp-caption" data-lab-fallback-msg hidden></p>
+
+  <div class="ptp-readouts" role="status" aria-live="polite">
+    {manifest.readouts.map((r) => (
+      <div class="ptp-readout">
+        <span class="ptp-readout-label" data-fit>{t(r.labelKey)}</span>
+        <span class="ptp-readout-val" data-readout-id={r.id} data-fit>
+          {resolveI18nReadout(r.format(defaultReadouts[r.id]), (key) => t(key as I18nKey))}
+        </span>
+      </div>
+    ))}
+  </div>
+
+  <div class="ptp-controls">
+    <div class="ptp-controls-grid">
+      {(Object.entries(manifest.params) as [string, ParamSpec<ParamValue, I18nKey>][]).map(([key, spec]) => {
+        if (spec.type === 'number') {
+          const pct = ((spec.default - spec.min) / Math.max(1e-9, spec.max - spec.min)) * 100;
+          const unitSuffix = spec.unit === 'none'
+            ? ''
+            : spec.unit === 'pct'
+              ? '%'
+              : spec.unit === 'deg'
+                ? '°'
+                : spec.unit === 'x'
+                  ? '×'
+                  : spec.unit === 'um'
+                    ? ' µm'
+                    : spec.unit === 'cd/m2'
+                      ? ' cd/m²'
+                      : ` ${spec.unit}`;
+          return (
+            <div class="ptp-control-row">
+              <div class="ptp-control-head">
+                <label class="ptp-control-label" for={`${anchorId}-${key}`} data-fit>
+                  {t(spec.labelKey)}
+                </label>
+                <span class="ptp-control-value" data-param-val={key} data-fit>
+                  {spec.default}{unitSuffix}
+                </span>
+              </div>
+              <input
+                id={`${anchorId}-${key}`}
+                class="ptp-slider"
+                type="range"
+                min={spec.min}
+                max={spec.max}
+                step={spec.step}
+                value={spec.default}
+                style={`--pct: ${pct.toFixed(1)}%`}
+                data-param={key}
+              />
+            </div>
+          );
+        }
+        if (spec.type === 'enum') {
+          return (
+            <div class="ptp-control-row">
+              <div class="ptp-control-head">
+                <span class="ptp-control-label" data-fit>{t(spec.labelKey)}</span>
+              </div>
+              <div class="ptp-segmented" role="group" aria-label={t(spec.labelKey)}>
+                {spec.options.map((opt) => (
+                  <button
+                    type="button"
+                    class="ptp-btn"
+                    data-param={key}
+                    data-option={opt}
+                    aria-pressed={opt === spec.default ? 'true' : 'false'}
+                    data-fit
+                  >
+                    {t(spec.optionKeys[opt]!)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div class="ptp-control-row">
+            <label class="ptp-toggle">
+              <input type="checkbox" checked={spec.default} data-param={key} />
+              <span data-fit>{t(spec.labelKey)}</span>
+            </label>
+          </div>
+        );
+      })}
+    </div>
+
+    <div class="ptp-presets-bar">
+      <div class="ptp-presets-list" role="group" aria-label={t('lab.presets')}>
+        {manifest.presets.map((preset) => preset && (
+          <button type="button" class="ptp-btn" data-preset-id={preset.id} data-fit>
+            {t(preset.labelKey)}
+          </button>
+        ))}
+      </div>
+      <button type="button" class="ptp-btn ptp-btn-ghost" data-lab-reset data-fit>
+        {t('lab.reset')}
+      </button>
+    </div>
+  </div>
+</section>
+
+<style>
+  .ptp-lab-fallback-note {
+    margin: 0;
+    padding: 0.65rem 1.25rem;
+    background: var(--accent-optical-soft);
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+  }
+</style>

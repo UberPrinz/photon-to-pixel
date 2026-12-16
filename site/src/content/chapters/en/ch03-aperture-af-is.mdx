@@ -1,0 +1,103 @@
+---
+slug: ch03-aperture-af-is
+chapter: 3
+kicker: 'CHAPTER 03 · APERTURE, AUTOFOCUS & 5-AXIS IBIS'
+title: 'Chapter 3: Aperture, Autofocus & 5-Axis IBIS'
+lead: 'Light emerging from the rear glass still needs precision choreography before it can paint a crisp frame: sculpted by curved metal iris blades, snapped into focus in milliseconds, and stabilized on a magnetic floating stage against human hand tremor.'
+toc:
+  - { id: 's-3-1', code: '3.1', label: 'Iris Blades: Why 9 Blades Create 18 Spikes' }
+  - { id: 's-3-2', code: '3.2', label: 'Two-Eyed Parallax vs Blind Hill-Climbing' }
+  - { id: 's-3-3', code: '3.3', label: '5-Axis IBIS: Telephoto Tilt vs Macro Shift' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-3-1">
+## 3.1 Iris Blades: Why 9 Blades Create 18 Spikes
+
+Turn an aperture ring and you actuate a watchmaker's linkage: curved steel blades pinned at one end to a stationary ring and guided at the other by cam slots swing inward in unison to form an adjustable polygonal window.
+
+Here hides one of night photography's favorite riddles: **why does an 8-blade iris cast 8-point starbursts around streetlamps, while a 9-blade iris suddenly doubles to 18?** Picture every straight blade edge as a twin diffraction emitter firing rays perpendicular to the edge in **both opposite directions**. On an even-sided polygon (8 blades), every edge faces an exact parallel twin across the opening, so their spikes overlap into 8 bright rays. On an odd-sided polygon (9 blades), no two edges are parallel—all 9 opposing pairs fan out separately into 18 crisp spikes!
+
+Meanwhile, out-of-focus highlights turn into <Term id="bokeh" locale="en" /> with distinct personalities: under-corrected spherical aberration concentrates energy in the center for creamy feathered discs, whereas over-corrected spherical pushes light onto a bright rim to yield soap-bubble rings. Compare 9 vs 8 blades and spherical balance below while the Worker computes live 2D FFT diffraction:
+
+<Lab id="ch3.iris-bokeh" locale="en" figure="fig31-iris" surfaceKind="paper" />
+
+<Deep id="deep-3-1-aperture" title="Deep Dive: T-Stops, Circle of Confusion, Hyperfocal & Depth of Field" locale="en">
+  <p>
+    While geometric f-number ignores glass reflection losses, cinema lenses calibrate true light transmission as a <Term id="t-stop" locale="en" />. Combining standard viewing acuity's <Term id="circle-of-confusion" locale="en" /> (~0.029–0.030 mm on 35 mm full frame) gives exact <Term id="hyperfocal-distance" locale="en" /> and near/far depth-of-field bounds<Cite id="ray-2002" locale="en" /><Cite id="goodman-2017" locale="en" />.
+  </p>
+  <Formula
+    id="ch3-tstop-dof"
+    tex={String.raw`T = \frac{N}{\sqrt{\tau}}, \qquad H = \frac{f^2}{Nc} + f, \qquad D_n = \frac{s(H-f)}{H+s-2f},\quad D_f = \frac{s(H-f)}{H-s}`}
+    label="Transmission T-stop, hyperfocal distance, and thin-lens DoF limits"
+  />
+  <Formula
+    id="ch3-starburst"
+    tex={String.raw`N_{\text{spikes}}(n) = \begin{cases} n, & n\text{ even} \\ 2n, & n\text{ odd} \end{cases}, \qquad b(s') = \frac{f^2}{N(s-f)}\cdot\frac{|s'-s|}{s'}`}
+    label="Even/odd iris starburst spike count and geometric defocus disc diameter"
+  />
+</Deep>
+</section>
+
+<section id="s-3-2">
+## 3.2 Two-Eyed Parallax vs Blind Hill-Climbing
+
+In the 50 milliseconds after you half-press the shutter, how does a camera know whether to push heavy lens glass forward or pull it back—and by exactly how many microns? Engineers built two contrasting strategies:
+
+- **<Term id="pdaf" locale="en" /> sees with stereo depth**: modern Dual-Pixel CMOS sensors split the silicon beneath every single microlens into a left eye (PD-A) and a right eye (PD-B). In focus, left and right light cones meet cleanly on the silicon. Shift out of focus, and the two sub-images slide apart in opposite directions. Measuring both the sign and magnitude of that shift lets the motor **jump straight to focus in a single move**.
+- **<Term id="cdaf" locale="en" /> climbs blindfolded**: it watches edge sharpness alone, with zero clue whether the lens is focused too near or too far. It must nudge the lens, **deliberately overshoot the sharpest peak to confirm contrast drops**, and reverse back—causing telltale focus hunting whenever low-light noise muddies the hill.
+
+Drag axial defocus Δz below to steer the dual sub-pupil light cones inside our Fig 3.2 silicon cutaway, or trigger the CDAF hunting tour to watch overshoot reversal in action:
+
+<Lab id="ch3.pdaf-cdaf" locale="en" figure="fig32-pdaf" isoGl={true} surfaceKind="paper" />
+
+<Deep id="deep-3-2-af" title="Deep Dive: PDAF Parallax Geometry, SAD Matching & Tenengrad Focus Measure" locale="en">
+  <p>
+    With effective AF baseline f-number N_AF, lateral phase disparity scales linearly with axial defocus and is locked to sub-pixel accuracy via Sum of Absolute Differences (SAD)<Cite id="canon-dpaf-2013" locale="en" /><Cite id="nakamura-2005" locale="en" />. Contrast autofocus relies on gradient focus operators such as Tenengrad (Sobel energy), prized for noise resilience and sharp unimodal peaks<Cite id="pertuz-2013" locale="en" />.
+  </p>
+  <Formula
+    id="ch3-pdaf-sad"
+    tex={String.raw`\Delta x = \Delta z\cdot\frac{B}{d_{\text{XP}}} = \frac{\Delta z}{N_{\text{AF}}}, \qquad \Delta x^* = \arg\min_{\delta}\sum_x \left|I_L(x) - I_R(x+\delta)\right|`}
+    label="PDAF disparity equation and left/right SAD phase correlation"
+  />
+  <Formula
+    id="ch3-cdaf-tenengrad"
+    tex={String.raw`F_{\text{Tenengrad}} = \sum_{x,y}\left[(S_x * I)^2 + (S_y * I)^2\right]`}
+    label="Tenengrad 2D Sobel gradient sharpness metric for CDAF"
+  />
+</Deep>
+</section>
+
+<section id="s-3-3">
+## 3.3 5-Axis IBIS: Telephoto Tilt vs Macro Shift
+
+Even with pinpoint focus, physiological hand tremor (2–8 Hz) relentlessly smears fine detail. Crucially, **different lenses fear completely different axes of motion**:
+
+- On a **200 mm telephoto**, tilting your wrist by a barely perceptible **0.15°** drags the image across more than **120 full-frame pixels**.
+- At **1:1 macro**, angular tilt barely registers—yet swaying your body sideways by just **0.5 mm** slides the image across **0.5 mm (116 pixels)** of silicon!
+
+Lens-based OIS can only shift glass along two angular axes (Pitch and Yaw). Only <Term id="ibis" locale="en" /> floats the entire <Val ref="shot.sensor" /> CMOS sensor on three ceramic bearing balls between voice-coil magnets, driven at kilohertz rates by onboard MEMS gyroscopes to cancel all five degrees of freedom—including Roll and macro X/Y shift. Switch between 200 mm telephoto shake, 1:1 macro shift, and 5-stop CIPA IBIS below:
+
+<Lab id="ch3.ibis-stage" locale="en" figure="fig33-ibis" surfaceKind="paper" />
+
+<Deep id="deep-3-3-ibis" title="Deep Dive: 5-Axis Image-Plane Projection & CIPA DC-011 Stop Rating" locale="en">
+  <p>
+    Angular Pitch/Yaw blur scales with focal length f, translational X/Y blur scales with magnification m, and Roll blur scales with image radius r<Cite id="nakamura-2005" locale="en" />. Official stabilization ratings follow the CIPA DC-011 shaker-rig protocol comparing sharpest safe handheld shutter speeds with IS on versus off<Cite id="cipa-dc011-2015" locale="en" />.
+  </p>
+  <Formula
+    id="ch3-five-axis"
+    tex={String.raw`\Delta y_{\text{rot}} = f(1+m)\tan(\Delta\theta_x), \qquad \Delta y_{\text{trans}} = m\cdot\Delta Y, \qquad \Delta s_{\text{roll}} = r\cdot\Delta\theta_z`}
+    label="Image-plane blur from angular tilt, macro translation, and roll"
+  />
+  <Formula
+    id="ch3-cipa"
+    tex={String.raw`S_{\text{CIPA}} = \log_2\!\left(\frac{t_{\text{on}}}{t_{\text{off}}}\right)\;\text{[stops]}, \qquad t_{\text{on}} = t_{\text{off}}\cdot 2^{S_{\text{CIPA}}}`}
+    label="CIPA DC-011 stabilization rating in stops and extended safe shutter"
+  />
+</Deep>
+</section>

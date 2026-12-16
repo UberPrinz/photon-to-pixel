@@ -1,0 +1,21 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@ptp/lab-contract": ["../packages/lab-contract/src/index.ts"],
+      "@ptp/lab-contract/*": ["../packages/lab-contract/src/*.ts"],
+      "@ptp/physics": ["../packages/physics/src/index.ts"],
+      "@ptp/shader-kernels": ["../packages/shader-kernels/src/index.ts"]
+    }
+  },
+  "include": [".astro/types.d.ts", "src/**/*", "astro.config.mjs"],
+  "exclude": ["dist", "node_modules", "src/figures/**/*.mjs"]
+}

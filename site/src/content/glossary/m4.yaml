@@ -1,0 +1,127 @@
+# Photon to Pixel · M4 Bilingual Glossary (Ch.7–Ch.9)
+
+- id: color-constancy
+  zh: 色彩恒常性
+  en: Color Constancy
+  def_zh: 视觉系统或相机自动白平衡在不同色温光源下消除环境色偏、还原物体固有反射色的能力。
+  def_en: Ability of human vision or camera AWB to discount illuminant color casts and recover intrinsic object reflectance.
+
+- id: magenta-clipping
+  zh: 高光粉红化
+  en: Magenta Highlight Clipping
+  def_zh: 绿通道在传感器满阱处率先削顶饱和而红蓝未饱和，经白平衡乘法放大红蓝后使白色高光变成洋红或粉红的现象。
+  def_en: Artifact where green saturates first in RAW and subsequent white-balance red/blue gain turns white highlights magenta.
+
+- id: demosaicing
+  zh: 去马赛克
+  en: Demosaicing (CFA Interpolation)
+  def_zh: 从单通道 Bayer 滤色片马赛克采样中插值重建每像素完整红、绿、蓝三通道彩色的核心 ISP 步骤。
+  def_en: Core ISP reconstruction interpolating full RGB triplets at every pixel from single-channel Bayer mosaic samples.
+
+- id: zipper-effect
+  zh: 拉链效应
+  en: Zipper Effect
+  def_zh: 各向同性去马赛克滤波器跨越锐利黑白边缘平均时，沿边缘交替产生锯齿状彩色条纹的插值伪影。
+  def_en: Alternating colored serrations along sharp high-contrast edges caused by isotropic interpolation across the edge.
+
+- id: color-moire
+  zh: 彩色摩尔纹
+  en: Color Moiré (False Color)
+  def_zh: 高频黑白纹理能量混叠侵入 Bayer 频谱色度载波区域后，被误解调为彩虹伪色条纹的频域现象。
+  def_en: Spurious rainbow color bands produced when high-frequency luminance aliases into Bayer chrominance carrier bands.
+
+- id: luther-ives
+  zh: 卢瑟-艾夫斯条件
+  en: Luther–Ives Condition
+  def_zh: 相机三通道光谱灵敏度必须为人眼 CIE 配色函数精确线性组合的理想色准准则；实用 CMOS 因量子效率权衡无法严格满足。
+  def_en: Ideal colorimetric condition requiring sensor spectral curves to be linear combinations of CIE matching functions.
+
+- id: ccm
+  zh: 色彩校正矩阵
+  en: Color Correction Matrix (CCM)
+  def_zh: 将白平衡后发灰的相机原生 RGB 经跨通道减法解耦映射到标准工作空间（如 sRGB/P3）的行和为 1 的 3×3 矩阵。
+  def_en: Row-sum-1 3×3 matrix decoupling overlapping CMOS filter responses from camera RGB into a standard working color space.
+
+- id: bradford-cat
+  zh: 布拉德福德色适应
+  en: Bradford Chromatic Adaptation (CAT)
+  def_zh: 在类视锥响应空间按白点比值缩放的 3×3 色适应变换，是 DNG 与 ICC v4 执行 D50↔D65 转换的标准。
+  def_en: Cone-response chromatic adaptation transform standard in Adobe DNG and ICC v4 for D50↔D65 white-point conversion.
+
+- id: lut-3d
+  zh: 三维色彩查找表
+  en: 3D Lookup Table (3D LUT)
+  def_zh: 以 N×N×N 格点立方体离散表达任意非线性风格映射（分色调、肤色保护、胶片感）的色彩变换表。
+  def_en: Discrete N×N×N color cube encoding arbitrary nonlinear grading such as split toning, skin protection, and film looks.
+
+- id: tetrahedral-interp
+  zh: 四面体插值
+  en: Tetrahedral Interpolation
+  def_zh: 沿中性灰对角线把 3D LUT 单位立方体剖为 6 个四面体、仅查 4 个顶点的插值法，可严格保证灰阶零串色。
+  def_en: 3D LUT interpolation slicing each cell into 6 tetrahedra along the neutral diagonal using 4 corners for exact gray invariance.
+
+- id: wiener-merge
+  zh: 频域维纳融合
+  en: Frequency-Domain Wiener Merge
+  def_zh: Google HDR+ 在 16×16 2D FFT 频域按信号差功率与噪声方差比值自适应融合多帧的算法，静态降噪 √N 倍且运动自动去鬼影。
+  def_en: Google HDR+ 16×16 2D FFT merge weighting aligned frames by difference power vs noise variance for √N denoising without ghosts.
+
+- id: bilateral-filter
+  zh: 双边滤波
+  en: Bilateral Filter
+  def_zh: 同时乘以空间距离高斯核与亮度差值域高斯核的非线性滤波器，可在平坦区强降噪的同时完整保住明暗锐边。
+  def_en: Nonlinear filter combining spatial and range Gaussian kernels to smooth flat regions while preserving sharp intensity edges.
+
+- id: unsharp-mask
+  zh: 非锐化掩膜
+  en: Unsharp Mask (USM)
+  def_zh: 用原图减去高斯模糊版提取高频边缘细节再按比例叠回原图的经典锐化法，过度增强会引发黑白边缘光晕（Haloing）。
+  def_en: Sharpening technique adding scaled high-pass residuals (original minus Gaussian blur), causing dark/bright halos when overdriven.
+
+- id: tone-mapping
+  zh: 色调映射
+  en: Tone Mapping Operator (TMO)
+  def_zh: 将无上限的场景线性高动态范围光强优雅压缩到有限显示亮度区间、模拟胶片趾部与肩部滚落的变换算子。
+  def_en: Operator compressing unbounded scene-linear HDR radiance into displayable range with filmic toe and shoulder roll-off.
+
+- id: agx-tmo
+  zh: AgX 视图变换
+  en: AgX View Transform
+  def_zh: 通过内缩色彩矩阵（Inset）、16.5 EV 对数 S 曲线与外展矩阵（Outset）实现高光自然向白去饱和的现代电影级色调映射。
+  def_en: Modern filmic transform using colorimetric Inset rotation, 16.5-EV log sigmoid, and Outset recovery for clean path-to-white highlights.
+
+- id: oetf-eotf
+  zh: 光电 / 电光传递函数
+  en: OETF / EOTF Transfer Function
+  def_zh: 编码端把线性光按人眼感知压缩分配码字的 OETF（如 sRGB/PQ/HLG）与显示端将其还原为物理发光亮度的 EOTF。
+  def_en: Opto-Electronic (encoding) and Electro-Optical (display emission) nonlinear curves aligning code values with human perception.
+
+- id: chroma-subsampling
+  zh: 色度子采样
+  en: Chroma Subsampling (4:2:0 / 4:2:2)
+  def_zh: 利用人眼对色度空间分辨率低于亮度的生理特性，对 YCbCr 的 Cb/Cr 平面降低采样率以节省 33%–50% 数据量的压缩手段。
+  def_en: Reducing Cb/Cr spatial resolution relative to luma Y (4:2:2 saves 33%, 4:2:0 saves 50%) exploiting human visual acuity.
+
+- id: dct-quantization
+  zh: 离散余弦变换与量化
+  en: 2D DCT & Quantization
+  def_zh: JPEG 将 8×8 图像块分解为 64 个余弦空间频率基函数并按 Annex K 量化表舍弃高频系数的核心有损压缩机制。
+  def_en: Core JPEG compression decomposing 8×8 blocks into 64 cosine basis frequencies and rounding high-frequency terms via Annex K tables.
+
+- id: gain-map-hdr
+  zh: 增益图 HDR
+  en: Gain Map HDR (ISO 21496-1 / UltraHDR)
+  def_zh: 将 8-bit SDR 基础图与单通道对数增益图共同封装，按当前屏幕峰值动态余量 Headroom 实时指数提亮高光的双层兼容标准。
+  def_en: Backward-compatible dual-layer HDR format combining an 8-bit SDR base with a log gain map scaled by display headroom.
+
+- id: blue-noise-dither
+  zh: 蓝噪声抖动
+  en: Blue-Noise Dithering
+  def_zh: 在量化前注入高频无结构微扰掩膜打破规则灰阶台阶、借人眼空间低通滤波消除 8-bit 天空渐变色带的技术。
+  def_en: Adding high-frequency void-and-cluster threshold noise prior to quantization to break up visible 8-bit banding contours.
+
+- id: pentile-oled
+  zh: PenTile 钻石排列 OLED
+  en: PenTile Diamond OLED
+  def_zh: 像素级自发光有机显示屏常采用的菱形子像素阵，以双倍绿像素搭配共享红蓝像素，实现像素断电纯黑与超高对比度。
+  def_en: Self-emissive OLED subpixel lattice pairing double-density green emitters with shared red/blue emitters for true-black contrast.

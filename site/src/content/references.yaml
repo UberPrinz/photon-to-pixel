@@ -1,0 +1,72 @@
+# Photon to Pixel · Primary References (Seeded Ch.1-Ch.2, expanded to 70+ in M2-M4)
+- id: codata-2018
+  authors: Tiesinga, E., Mohr, P. J., Newell, D. B., & Taylor, B. N.
+  year: 2021
+  title: CODATA Recommended Values of the Fundamental Physical Constants 2018
+  venue: Reviews of Modern Physics, 93(2), 025010
+  note_zh: 精确定义光速 c、普朗克常数 h 与玻尔兹曼常数 k_B，用于 Planck 黑体辐射与单光子能量计算。
+  note_en: Exact SI definitions of c, h, and k_B used for Planck radiation and photon energy calculations.
+  chapters: [ch01]
+
+- id: rayleigh-1879
+  authors: Rayleigh, Lord (J. W. Strutt)
+  year: 1879
+  title: Investigations in Optics, with special reference to the Spectroscope
+  venue: Philosophical Magazine, Series 5, 8(49), 261–274
+  note_zh: 提出圆形光圈衍射分辨率判据 r₁ = 1.22 λ N 与艾里斑分辨极限。
+  note_en: Establishes the circular aperture diffraction criterion r₁ = 1.22 λ N and Rayleigh resolution limit.
+  chapters: [ch02]
+
+- id: rayleigh-1891
+  authors: Rayleigh, Lord (J. W. Strutt)
+  year: 1891
+  title: On Pin-hole Photography
+  venue: Philosophical Magazine, Series 5, 31(189), 87–99
+  note_zh: 小孔成像几何模糊与衍射模糊最优平衡公式 d ≈ 1.9 √(λ f)。
+  note_en: Optimal pinhole diameter balancing geometric blur and diffraction, d ≈ 1.9 √(λ f).
+  chapters: [ch02]
+
+- id: cie-11664-1
+  authors: ISO/CIE
+  year: 2019
+  title: "ISO/CIE 11664-1:2019 Colorimetry — Part 1: CIE standard colorimetric observers"
+  venue: International Commission on Illumination (CIE)
+  note_zh: CIE 1931 2° 标准色度观察者配色函数与光谱轨迹定义。
+  note_en: CIE 1931 2° standard colorimetric observer matching functions and spectral locus.
+  chapters: [ch01]
+
+- id: stockman-sharpe-2000
+  authors: Stockman, A., & Sharpe, L. T.
+  year: 2000
+  title: The spectral sensitivities of the middle- and long-wavelength-sensitive cones derived from measurements in observers of known genotype
+  venue: Vision Research, 40(13), 1711–1737
+  note_zh: L/M/S 视锥基函数与孤立视色素峰值（纳入 CIE 170-1:2006）。
+  note_en: L/M/S cone fundamentals adopted into CIE 170-1:2006.
+  chapters: [ch01]
+
+- id: tronnier-1954
+  authors: Tronnier, A. W.
+  year: 1954
+  title: Four-Component Objective of High Light-Transmitting Capacity (Double-Gauss Objective)
+  venue: U.S. Patent No. 2,673,491 (Voigtländer AG)
+  note_zh: 经典 6 片 4 组 50 mm f/2 Double-Gauss 光学处方蓝本。
+  note_en: Classic 6-element 4-group 50 mm f/2 Double-Gauss lens prescription.
+  chapters: [ch02]
+
+- id: born-wolf-1999
+  authors: Born, M., & Wolf, E.
+  year: 1999
+  title: Principles of Optics (7th Expanded Edition)
+  venue: Cambridge University Press
+  note_zh: Airy 衍射解析式与多层光学薄膜 2×2 特征矩阵理论。
+  note_en: Analytic Airy diffraction pattern and 2×2 thin-film characteristic matrix theory.
+  chapters: [ch02]
+
+- id: goodman-2017
+  authors: Goodman, J. W.
+  year: 2017
+  title: Introduction to Fourier Optics (4th Edition)
+  venue: W. H. Freeman
+  note_zh: 非相干圆形光圈衍射极限 MTF 解析公式与截止频率 νc = 1/(λ N)。
+  note_en: Diffraction-limited incoherent circular aperture MTF and cutoff frequency νc = 1/(λ N).
+  chapters: [ch02]

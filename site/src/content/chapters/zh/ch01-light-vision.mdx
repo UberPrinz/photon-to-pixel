@@ -1,0 +1,102 @@
+---
+slug: ch01-light-vision
+chapter: 1
+kicker: 'CHAPTER 01 · PHOTONS, SPECTRA & HUMAN VISION'
+title: '第 1 章：光与人眼视觉'
+lead: '按下快门之前，一粒光子先离开太阳或灯丝，与苹果表皮或玻璃橱窗发生碰撞，最后进入镜头。要看懂数字相机如何“还原世界”，必须先看懂光是什么、以及人眼究竟如何被三只量杯“骗”出了五彩斑斓。'
+toc:
+  - { id: 's-1-1', code: '1.1', label: '光子硬币与亮度守恒' }
+  - { id: 's-1-2', code: '1.2', label: '黑体熔炉：为何高色温反而发蓝？' }
+  - { id: 's-1-3', code: '1.3', label: '布儒斯特角与偏振消反光' }
+  - { id: 's-1-4', code: '1.4', label: '三锥量杯与同色异谱魔术' }
+---
+import Lab from '../../../components/Lab.astro';
+import Deep from '../../../components/Deep.astro';
+import Formula from '../../../components/Formula.astro';
+import Cite from '../../../components/Cite.astro';
+import Term from '../../../components/Term.astro';
+import Val from '../../../components/Val.astro';
+
+<section id="s-1-1">
+## 1.1 光子硬币与亮度守恒
+
+把一束光想象成无数枚不同面额的“能量硬币”。蓝光短波（450 nm）像大面额硬币，单粒能量高达 2.76 eV；红光长波（650 nm）面额小得多，只有 1.91 eV。这意味着同样 1 瓦的功率，红光洒出的**光子颗粒数量反而比蓝光多出 44%**——等我们抵达第 5 章的 CMOS 硅芯片、逐个清点光生电子时，这一量子粒度将直接改写噪点格局<Cite id="codata-2018" locale="zh" />。
+
+在本书贯穿九章的基准拍摄中，我们的参考相机采用一支 <Val ref="shot.focalLength_mm" /> <Val ref="shot.fNumber" /> 镜头、全画幅 <Val ref="shot.sensor" /> 传感器（像元间距 <Val ref="shot.pixelPitch_um" />）与 <Val ref="shot.wbK" /> 日光白平衡。当这台相机对准一面均匀的白墙时，不管你站 1 米还是退到 10 米外，只要光圈与快门不变，测光表读数和画面明暗竟然纹丝不动——因为距离加倍让每个微元收到的光减为四分之一，但同一颗像素覆盖的墙面面积恰好增为四倍，二者精确抵消。物理学把这条沿光线守恒的量称为 <Term id="radiance-luminance" locale="zh" />。
+
+<Deep id="deep-1-1-radiometry" title="展开：光子能量、辐射度学与明/暗视觉换算" locale="zh">
+  <p>
+    按 CODATA 2018 精确 SI 常数定义，单光子能量与波长成反比；而在可见光窗口（380–780 nm）内，客观辐射通量经 CIE 明视觉函数 <Term id="photopic-scotopic" locale="zh" /> 加权（峰值 555 nm 处最大光视效能 683 lm/W）后，才转化为人眼感知的光通量（流明）<Cite id="codata-2018" locale="zh" /><Cite id="cie-015-2018" locale="zh" />。
+  </p>
+  <Formula
+    id="ch1-photon-energy"
+    tex={String.raw`E(\lambda) = \frac{hc}{\lambda} \approx \frac{1239.842\;\text{eV}\cdot\text{nm}}{\lambda}, \qquad \Phi_v = 683 \int_{380}^{780} \Phi_{e,\lambda}(\lambda)\,V(\lambda)\,\mathrm{d}\lambda`}
+    label="单光子量子能量与明视觉光度换算方程"
+  />
+  <p>
+    当环境亮度低于约 0.001 cd/m² 进入夜间暗视觉时，视杆细胞接管视觉，敏感峰由 555 nm 蓝移至 507 nm，称为 Purkinje 位移<Cite id="cie-1951-scotopic" locale="zh" />——这就是黄昏里蓝色花朵显得比红花更亮的原因。
+  </p>
+</Deep>
+</section>
+
+<section id="s-1-2">
+## 1.2 黑体熔炉：为何高色温反而发蓝？
+
+很多人第一次调相机白平衡都会困惑：明明火焰偏红叫“暖色”、冰雪偏蓝叫“冷色”，为什么色温数字却是 **1850 K 烛光偏橙红、10000 K 蓝天反而刺眼发蓝**？
+
+答案藏在打铁炉里。任何物体受热发光都会产生平滑连续的 <Term id="blackbody-radiation" locale="zh" /> 光谱。温度还低时（1850 K），辐射峰值远在人眼看不见的近红外（1566 nm），可见光区只分到右侧陡坡上的一丁点红橙光；随着温度飙升至 5500 K，光谱山峰正好移进可见光正中，红绿蓝能量齐平，呈现纯白日光；继续烧到 10000 K，山峰冲进紫外线（290 nm），可见光区只剩下向左倾泻的蓝紫长坡。
+
+<section id="s-1-3">
+### 1.3 光谱乘积、布儒斯特角与偏振消反光
+
+物体本身并不会发光。进入镜头的从来不是“苹果固有的红色”，而是**光源 <Term id="spd" locale="zh" /> 与物体表面反射率逐波长相乘**的产物。如果光源里缺少青色或深红（例如带有 480 nm 凹谷的廉价白光 LED），再鲜艳的肤色或织物也会在镜头前瞬间发灰。
+
+更奇妙的是光滑玻璃或水面上的反光：按照 <Term id="fresnel-equations" locale="zh" />，斜射光线会按振动方向拆成 s-偏振与 p-偏振两路。当入射角恰好转到 <Term id="brewster-angle" locale="zh" />（玻璃约 56.6°）时，p-偏振反光精确归零，水面反光变成 100% 纯 s-偏振光——只要旋转镜前偏振片（CPL）挡住这一方向，刺眼反光瞬间消失，水底鹅卵石纤毫毕现。
+</section>
+
+试着在下方实验台点击三个经典预设，或拖动色温与玻璃入射角滑块，亲眼观察光谱乘积与偏振反射曲线的实时联动：
+
+<Lab id="ch1.blackbody-spectrum" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-1-2-planck-fresnel" title="展开：Planck 黑体辐射、Wien 位移与精确 Fresnel 方程" locale="zh">
+  <p>
+    理想黑体光谱辐射亮度遵循 Planck 定律，其峰值波长由 Wien 位移常数精确锁定；电介质界面反射率必须采用区分 s/p 偏振态的完整 Fresnel 方程（而金属导体如金、银、铝需引入复折射率）<Cite id="born-wolf-1999" locale="zh" /><Cite id="johnson-christy-1972" locale="zh" /><Cite id="rakic-1998" locale="zh" />。
+  </p>
+  <Formula
+    id="ch1-planck-wien"
+    tex={String.raw`B_\lambda(\lambda,T) = \frac{2hc^2}{\lambda^5}\frac{1}{\exp\!\left(\frac{hc}{\lambda k_B T}\right)-1}, \qquad \lambda_{\text{peak}} = \frac{2.8978\times 10^6\;\text{nm}\cdot\text{K}}{T}`}
+    label="Planck 黑体光谱辐射亮度与 Wien 峰值位移定律"
+  />
+  <Formula
+    id="ch1-fresnel"
+    tex={String.raw`r_s = \frac{n_1\cos\theta_i - n_2\cos\theta_t}{n_1\cos\theta_i + n_2\cos\theta_t}, \qquad r_p = \frac{n_2\cos\theta_i - n_1\cos\theta_t}{n_2\cos\theta_i + n_1\cos\theta_t}, \qquad \theta_B = \arctan\!\left(\frac{n_2}{n_1}\right)`}
+    label="电介质界面 Fresnel 振幅反射系数与 Brewster 角"
+  />
+</Deep>
+</section>
+
+<section id="s-1-4">
+## 1.4 三锥量杯与同色异谱魔术
+
+物理世界的光谱是无穷维度的连续曲线，但人眼视网膜并没有背一台光谱仪出门——它只在中央凹摆了三只灵敏度曲线重叠的“量杯”：S（短波 421 nm）、M（中波 530 nm）与 L（长波 559 nm）<Term id="cone-fundamentals" locale="zh" />。注意一个绝大多数人都会猜错的冷知识：**L 锥的峰值其实在黄绿光（559 nm），而不是红光！** 我们之所以能认出纯红，靠的是大脑神经节细胞对比 L 与 M 两只量杯液面的差值。
+
+因为无穷维光谱被狠狠压扁成仅仅 3 个数字，**两条长得截然不同的光谱，完全可以把三只量杯灌到分毫不差的高度**——这就是 <Term id="metamerism" locale="zh" />。你此刻正在看的屏幕，根本发不出真正的 580 nm 单色黄光；它只用 630 nm 红光 LED 加上 530 nm 绿光 LED，就成功骗过了你的 L/M/S 三锥细胞！
+
+点击下方“580 nm 单色黄 = 红+绿骗色”或“不存在的纯紫线”预设，观察 CIE 1931 马蹄图与三只量杯的实时读数：
+
+<Lab id="ch1.cones-metamerism" locale="zh" surfaceKind="paper" />
+
+<Deep id="deep-1-4-cie-metamer" title="展开：CIE 1931 标准观察者、Wyman 解析拟合与同色异谱核空间" locale="zh">
+  <p>
+    现代生理视觉以 Stockman &amp; Sharpe (2000) 的 L/M/S 视锥基函数为黄金标准<Cite id="stockman-sharpe-2000" locale="zh" />；工程色度学则采用 ISO/CIE 11664-1 规定的 CIE 1931 2° 配色函数<Cite id="cie-11664-1" locale="zh" />，本实验台 WebGL2 马蹄图采用 Wyman 等人（2013）的多瓣非对称高斯解析式与 CPU 严格对拍<Cite id="wyman-2013" locale="zh" />。
+  </p>
+  <Formula
+    id="ch1-cie-xyz"
+    tex={String.raw`\begin{bmatrix}X\\Y\\Z\end{bmatrix}=\int_{380}^{780} S(\lambda)\begin{bmatrix}\bar{x}(\lambda)\\\bar{y}(\lambda)\\\bar{z}(\lambda)\end{bmatrix}\mathrm{d}\lambda, \qquad x=\frac{X}{X+Y+Z},\quad y=\frac{Y}{X+Y+Z}`}
+    label="CIE 1931 三刺激值积分与归一化 xy 色度坐标"
+  />
+  <p>
+    同色异谱虽成就了三原色摄影与显示工业，但也埋下了两大隐患：在廉价 LED 尖峰光谱下两块“同色”布料瞬间变色（光源同色异谱失效），以及相机 Bayer 滤色片偏离 Luther–Ives 条件导致的舞台紫光偏色——我们将在第 7 章色彩重建中正面拆解它。
+  </p>
+</Deep>
+</section>

@@ -1,0 +1,65 @@
+---
+import type { Locale } from '@ptp/lab-contract';
+import 'katex/dist/katex.min.css';
+import '../../../vendor/anatomy-kit/kit/iso.css';
+import '../styles/tokens.css';
+import '../styles/typography.css';
+import '../styles/controls.css';
+import '../styles/base.css';
+import TopBar from '../components/TopBar.astro';
+import { getTranslator, withBase } from '../i18n/index';
+
+export interface Props {
+  title: string;
+  description?: string | undefined;
+  locale: Locale;
+  fontBundle?: string | undefined;
+  nextHref?: string | undefined;
+  currentNav?: 'atlas' | 'chapter' | 'references' | undefined;
+}
+
+const {
+  title,
+  description,
+  locale,
+  fontBundle = 'cover',
+  nextHref,
+  currentNav,
+} = Astro.props;
+
+const t = getTranslator(locale);
+const fullTitle = title === t('site.title') ? title : `${title} — ${t('site.title')}`;
+const fontHref = withBase(`fonts/noto-serif-sc-${fontBundle}.woff2`);
+const fontFaceCss = locale === 'zh'
+  ? `@font-face{font-family:'PTP Noto Serif SC';src:url('${fontHref}') format('woff2');font-weight:600;font-style:normal;font-display:swap;ascent-override:88%;descent-override:12%;line-gap-override:0%;}`
+  : '';
+const themeInitScript = `(()=>{try{var t=localStorage.getItem('ptp:theme');document.documentElement.dataset.theme=t==='light'?'light':'dark';}catch{document.documentElement.dataset.theme='dark';}})();`;
+---
+<!doctype html>
+<html lang={locale} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='10' fill='%230d0f13' stroke='%23f5a623' stroke-width='2'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%23f5a623'/%3E%3C/svg%3E" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    <script is:inline set:html={themeInitScript} />
+    {locale === 'zh' && (
+      <link rel="preload" href={fontHref} as="font" type="font/woff2" crossorigin="anonymous" />
+    )}
+    {fontFaceCss && <style is:inline set:html={fontFaceCss} />}
+    <style is:inline>@view-transition{navigation:auto;}</style>
+    {nextHref && <link rel="prefetch" href={nextHref} />}
+  </head>
+  <body class="iso" data-locale={locale} data-base={import.meta.env.BASE_URL}>
+    <a class="ptp-skip" href="#ptp-main">{t('site.skipToContent')}</a>
+    <TopBar locale={locale} currentNav={currentNav} />
+    <main id="ptp-main" class="ptp-main">
+      <slot />
+    </main>
+    <script>
+      import { initShell } from '../runtime/shell';
+      initShell();
+    </script>
+  </body>
+</html>
